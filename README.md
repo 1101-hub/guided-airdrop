@@ -36,18 +36,22 @@ The existing projects are devices that fly. This is an analysis of what determin
 
 ## Headline results
 
-Simulated over 150 drops — wind 0–3.2 m/s from any direction, release height 20–60 m, compass bias
-±12°, GPS noise 0.25 m/s.
+Simulated over 150 drops not used for tuning — wind 0–3.2 m/s from any direction, release height
+20–60 m, compass bias ±12°, GPS noise 0.25 m/s. Every row flies the same conditions.
 
-| Guidance knows... | Median miss | Within 5 m |
+| Guidance | Median miss | Within 5 m |
 |---|---|---|
-| Nothing (assumes still air) | 8.57 m | 34% |
-| **Wind estimated in flight by the EKF** | **3.89 m** | **56%** |
-| The true wind (idealised upper bound) | 4.62 m | 53% |
+| No wind estimate (assumes still air) | 10.98 m | 28% |
+| Original weave, EKF | 4.29 m | 62% |
+| **Out-and-back weave, EKF** | **0.53 m** | **95%** |
+| Out-and-back weave, handed the true wind | 0.49 m | 98% |
+| Model-predictive control, EKF (benchmark) | 1.49 m | 92% |
 
-**The filter beats knowing the true wind.** Knowing the wind perfectly does not help if the compass
-is 12° out, and the filter recovers the compass bias as well as the wind. It estimates the wind
-vector to a median error of **0.10 m/s** using nothing but a GPS and a compass — no wind sensor.
+**A proof fixed the guidance.** The weave law provably holds distance ÷ remaining path constant, but
+the weave as flown drifts into a holding circle that leaves the target at the centre of the
+parafoil's own turning circle. Replacing the circle with an out-and-back leg cut the median miss
+from 4.29 m to 0.53 m, below online optimal control. The filter estimates the wind to a median error
+of **0.10 m/s** using nothing but a GPS and a compass, and does as well as knowing the true wind.
 
 ---
 
@@ -93,10 +97,12 @@ factor:
 cos(alpha) = distance / budget
 ```
 
-Need 20% more path? Fly 33.6° off. As height runs out the ratio rises to 1, alpha falls smoothly to
-zero, and the weave straightens into a final approach — with no mode-switching logic. When there is
-too much height even for the steepest weave, it orbits instead, making zero net progress until the
-numbers come good.
+Need 20% more path? Fly 33.6° off. Held exactly, this law keeps `distance / budget` constant for the
+whole descent: alpha never changes and the track is a logarithmic spiral that arrives exactly at
+touchdown (`model/spiral.py` proves it). Flown as a swing from side to side, though, it closes at
+`sin(alpha)/alpha` instead of `cos(alpha)` and drifts into a holding circle. So when there is too
+much height, the flight controller flies straight *away* from the target and back instead, and
+aims at a gate three turn radii short of the target to leave a straight final approach.
 
 ### 4. Wind estimation — `model/ekf.py`
 
@@ -155,17 +161,23 @@ fixed the rest.
 
 ```
 model/
-  parafoil.py   descent physics, wing loading, wind penetration
-  dubins.py     six shortest-path types, verified exact
-  guidance.py   air-frame transform, energy management, flight controller
-  sim.py        full descent with realistic sensor noise
-  ekf.py        wind, airspeed and compass bias from GPS alone
-  design.py     the design chart
+  parafoil.py    descent physics, wing loading, wind penetration
+  dubins.py      six shortest-path types, verified exact
+  guidance.py    air-frame transform, energy management, the out-and-back flight controller
+  sim.py         full descent with realistic sensor noise
+  ekf.py         wind, airspeed and compass bias from GPS alone
+  spiral.py      proof that the weave holds d/budget constant; the drift; the fix, tested
+  windbound.py   the best wind estimate any filter can reach, in closed form
+  montecarlo.py  the paper's results table
+  tracks.py      the paper's Figure 2
+  design.py      the design chart (the paper's Figure 3)
+  collapse.py    miss distance measured in turn radii, across wing loadings
+  optctrl.py     online optimal control (MPC), the benchmark
 ```
 
 ```bash
 pip install numpy scipy matplotlib
-cd model && python design.py
+cd model && python montecarlo.py 150 1     # the paper's table
 ```
 
 ## Prior art

@@ -317,9 +317,10 @@ cos(α) = d / B          α = arccos( d / B )
 
 Then weave from side to side at that angle so you stay roughly on the line while burning the excess.
 
-The lovely part is that it is **self-correcting with no switching logic**. As height runs out, the
-budget `B` shrinks, `d/B` rises toward 1, and `α` falls smoothly to zero — the weave straightens out
-into a final approach all by itself.
+It is tempting to say that as height runs out `d/B` rises toward 1 and `α` falls to zero, so the
+weave straightens into a final approach by itself. **That is false.** [Part 10](#part-10--proof-the-weave-holds-a-ratio-constant)
+proves the law holds `d/B` exactly constant, so `α` never changes, and shows what that means for the
+weave as it is actually flown.
 
 ## When weaving is not enough
 
@@ -340,6 +341,9 @@ d / budget  ≥  cos(α_max)     →   weave in
 ```
 
 One comparison, two behaviours, no mode-switching code.
+
+This orbit turned out to be a trap, and the parafoil no longer uses it. [Part 10](#part-10--proof-the-weave-holds-a-ratio-constant)
+shows why the weave drifts into the orbit and what replaced it.
 
 ## One more subtlety: charge the turn
 
@@ -551,16 +555,23 @@ would not have in reality. Fixed: every run now steers by the compass, as a real
 ## The result
 
 150 drops. Wind 0–3.2 m/s from any direction, release 20–60 m, compass bias ±12°, GPS noise 0.25 m/s.
+These are the paper's numbers (`python model/montecarlo.py 150 1`), flown by the out-and-back weave
+of Part 10 on drops that were not used to tune it.
 
 | Guidance knows… | Median miss | Within 5 m |
 |---|---|---|
-| Nothing (assumes still air) | 8.57 m | 34% |
-| **Wind estimated by the EKF** | **3.89 m** | **56%** |
-| The true wind (idealised) | 4.62 m | 53% |
+| Nothing (assumes still air) | 10.98 m | 28% |
+| **Wind estimated by the EKF** | **0.53 m** | **95%** |
+| The true wind (idealised) | 0.49 m | 98% |
 
-**The filter beats knowing the true wind**, which looked like a bug and is not. Knowing the wind
-perfectly does not help if your compass is 12° out — you will confidently fly the wrong way. The
-filter fixes both. Perfect wind knowledge fixes only one.
+**The filter does as well as knowing the true wind.** "True wind" here still steers by a compass that
+is up to 12° out; the filter works out that bias as well as the wind. An earlier version of this
+project, flown by the original weave, found the filter slightly *beating* true wind; with the
+corrected guidance the two are statistically indistinguishable.
+
+Without any wind estimate the miss is far worse than it was with the original weave (90th percentile
+42 m): the out-and-back leg of Part 10 meets the unknown wind in opposite directions on the way out
+and the way back. The filter is no longer an improvement. It is essential.
 
 Wind estimated to a median error of **0.10 m/s**, from a GPS and a compass.
 
@@ -656,6 +667,216 @@ broke, and the model says exactly which assumptions were made.
 
 ---
 
+# Part 10 — Proof: the weave holds a ratio constant
+
+Part 5 sets the weave angle by `cos α = d / B`. What does that law do over a whole descent?
+
+## The proof
+
+Work in the air frame, where the wind has gone and the aim point stands still. Fly at airspeed `V`,
+at angle `α` to the line joining you to the aim point. In a short time `Δt`:
+
+```
+the distance closes by    V cos α · Δt      only the part of your velocity along the line counts
+the budget shrinks by     V · Δt            you fly V·Δt whichever way you point
+```
+
+So the ratio `r = d / B` becomes
+
+```
+(d − V cos α · Δt) / (B − V · Δt)
+```
+
+When does that still equal `d / B`? Cross-multiply:
+
+```
+B (d − V cos α Δt)  =  d (B − V Δt)
+       B cos α      =  d
+            cos α   =  d / B
+```
+
+That is exactly what the law sets. So **`r` never changes**, at any step, for the whole flight.
+
+## What follows
+
+- **`α` never changes.** It is fixed at release. Nothing straightens out: distance and budget shrink
+  in step.
+- **The law is exact.** `d` and `B` reach zero at the same instant, so the parafoil arrives the
+  moment its height runs out.
+- **The path is a logarithmic spiral**, the curve of a nautilus shell. A path that keeps a fixed
+  angle to the line joining it to a point always is one: `d = d₀ · e^(−φ cot α)`, where `φ` is the
+  angle swept round the target. Its length to the centre is `d / cos α`, which is the budget. It
+  winds round the target infinitely many times, in a finite length.
+
+[`model/spiral.py`](model/spiral.py) checks all three. Flying the law with no limit on turn radius,
+the miss shrinks in proportion to the time step (0.089 m, 0.0036 m, 0.00038 m at Δt = 0.1, 0.01,
+0.001 s), and `ln d` against `φ` is a straight line of slope −0.58699 where the spiral predicts
+−cot α = −0.58703.
+
+## Why the flown weave is different
+
+A real parafoil cannot hold `bearing + α`. The controller swings its heading from one side to the
+other at full turn rate and flips the moment it reaches `α`, so the heading error sweeps evenly
+back and forth across `−α … +α`. What it closes at is the *average* of `cos` over that sweep:
+
+```
+average of cos over −α … +α   =   sin α / α
+```
+
+This is called `sinc α`, and it is always bigger than `cos α`:
+
+| α | cos α (intended) | sin α / α (flown) |
+|---|---|---|
+| 30° | 0.866 | 0.955 |
+| 50° | 0.643 | 0.878 |
+| 70° | 0.342 | 0.769 |
+
+The flown weave closes on the target faster than the law intended. Redoing the proof with `sinc α`
+in place of `cos α` gives the drift:
+
+```
+each time the budget shrinks by 1%,  r falls by  (sinc α − cos α) / 100        with cos α = r
+```
+
+The parafoil gets close too early, `α` widens to its 70° cap, and it drops into the orbit.
+Integrating this equation predicts the simulated `r` to within 0.002, from three different starting
+ratios, without ever consulting the simulator.
+
+## Why the orbit is a trap
+
+The orbit is a circle of radius `R` round the target. From any point on it, the target sits at the
+centre of the parafoil's own turning circle, and that is the one point it cannot fly straight to:
+turning toward it just goes round it. With perfect sensors and no wind at all, the original weave
+misses by more than 1 m in 40 of 105 random releases.
+
+## The fix
+
+Two candidates, flown on identical conditions:
+
+1. **Correct the sweep.** Choose `α` so the *average* closing rate is right: `sin α / α = r`. This
+   does hold `r` constant. It does not land better; the median miss gets worse. The drift was never
+   harmful in itself. The harm was where it led.
+2. **Replace the orbit.** Keep the weave exactly as it is and change two things:
+   - **Out-and-back instead of the orbit.** When `r` falls below `2/π ≈ 0.64`, fly straight *away*
+     from the target. Then `d` grows at `V` while `B` shrinks at `V`, which raises `r` as fast as
+     anything can. Once `r` is back above `2/π`, turn and weave in. (`2/π` is `sinc 90°`: below it,
+     even a ±90° sweep arrives too early. The original threshold, `cos 70° = 0.34`, was also tried;
+     `2/π` lands closer.)
+   - **A gate.** Aim at a point `3R` short of the target, using `r = (d − 3R) / (B − 3R)`. The
+     parafoil reaches the gate lined up with exactly `3R` of budget left and flies the last `3R`
+     straight. The spiral law has no length scale; the parafoil has one, its turn radius, and the
+     gate gives it room.
+
+Neither change helps alone. On `spiral.py`'s fresh drops, with the gate but the orbit kept the
+median miss is 5.4 m; with out-and-back but no gate, 3.2 m. Together they are now the flight
+controller (`guidance.OutAndBackGuidance`, the default in `sim.py` and on the live page). The
+paper's results:
+
+| 150 drops not used for tuning | Median miss (95% CI) | 90th percentile | Within 5 m |
+|---|---|---|---|
+| Steady wind: original weave | 4.29 m (3.21–4.72) | 10.02 m | 62% |
+| Steady wind: MPC | 1.49 m (1.14–2.08) | 4.39 m | 92% |
+| **Steady wind: out-and-back weave** | **0.53 m (0.41–0.67)** | **3.19 m** | **95%** |
+| Gusts and shear: original weave | 5.02 m (3.97–5.97) | 11.65 m | 50% |
+| Gusts and shear: MPC | 2.86 m (2.55–3.54) | 8.59 m | 75% |
+| **Gusts and shear: out-and-back weave** | **1.57 m (1.28–2.01)** | **6.18 m** | **85%** |
+
+The gate size and the `2/π` threshold were chosen on one set of 150 drops (`montecarlo.py` seed 0);
+this table is a different set (seed 1), so it is a fair test. On the tuning set the picture is the
+same (median 0.61 m in steady wind), except that MPC keeps a slightly better tail there: 98% within
+5 m against 95% in steady wind, and a 7.7 m against 8.7 m 90th percentile in gusts. Every run uses
+the guarded filter described in Part 11.
+
+The out-and-back weave costs one Dubins solve and one `arccos` per step, about an eighth of MPC's
+computation in this simulator, which is small enough for the ESP32. Flown with the compass-free
+circle filter instead of the EKF, it does better still in steady wind: median 0.43 m, 90th
+percentile 2.24 m.
+
+![The weave proof: the spiral, the drift, the fix](figures/spiral.png)
+
+---
+
+# Part 11 — Proof: the best wind estimate any filter can reach
+
+Part 6 says turning makes the wind observable. This part puts a number on it: the smallest wind
+error that *any* estimator could reach from a given set of headings, whether it is the EKF, the
+circle filter, or something not yet invented.
+
+## The tool
+
+The **Cramér–Rao bound**. Noise limits how precisely an unknown can be pinned down, and the limit
+depends on one thing: how strongly the measurements change when the unknown changes. If a small
+change in the wind moves the GPS reading a lot, the wind can be found precisely. If it moves nothing,
+no estimator can recover it. That sensitivity is called the **Fisher information**, and the smallest
+possible variance is its inverse.
+
+## Two numbers that describe a manoeuvre
+
+Write each heading flown as a unit arrow `u = (cos θ, sin θ)` and average all of them.
+
+- **ρ**, the length of the average arrow. On a straight line every arrow agrees and `ρ = 1`. On a full
+  circle they cancel and `ρ = 0`. `ρ` measures how much you have *not* turned.
+- **The spread** of the arrows about their average. This is what matters with no compass.
+
+## The results
+
+For `N` GPS readings with noise `σ` per axis ([`model/windbound.py`](model/windbound.py) has the
+derivation):
+
+| What the parafoil knows | Smallest possible wind variance |
+|---|---|
+| its heading exactly | along the mean heading `σ² / (N(1 − ρ²))`; across it `σ² / N` |
+| a compass with an unknown bias | `σ² / (N(1 − ρ²))` in every direction |
+| no compass at all | `σ² / N` × the inverse of the spread |
+
+The first row is Part 6's headwind-or-slow-airspeed confusion as a formula: on a straight line
+`ρ = 1` and the along-track error is infinite. The second row says an unknown compass bias spreads
+that weakness to *every* direction, because knowing the wind across your track needs your heading,
+and your heading needs the bias.
+
+## For a weave
+
+With headings sweeping evenly over `±α`, `ρ = sin α / α`: the same `sinc` as Part 10. For narrow
+sweeps:
+
+```
+compass with unknown bias:   variance ≈  3 σ² / (N α²)
+no compass:                  variance ≈ 45 σ² / (N α⁴)      along the mean heading
+```
+
+Dropping the compass multiplies the variance by about `15 / α²`:
+
+| Sweep | ±10° | ±20° | ±30° | ±60° | ±180° |
+|---|---|---|---|---|---|
+| Variance without compass ÷ with | 493 | 123 | 55 | 14 | 2 |
+
+A narrow weave is close to useless without a compass. The compass-free filter's bad tail on the
+original weave fits this, though across individual drops the bound ranks the errors only weakly
+(rank correlation 0.28), so it is not the whole story.
+
+## The checks
+
+- The formulas agree with a brute-force inversion of the full information matrix to 1 part in 10¹².
+- A best-fit estimator, run on 400 noisy batches for each case, reaches the bound to within 8% for
+  every compass case and for no-compass sweeps from ±45° up. Without a compass at ±30° it is 18% above
+  the bound. At ±15° the fit diverges, and the bound itself (1.7 m/s) is already useless there.
+
+## The lock-in
+
+On a straight leg the bound with an unknown bias is infinite in every direction: a whole family of
+(wind, airspeed, bias) combinations fit the readings equally well, including one with the bias 180°
+out. In gusty simulations the EKF occasionally lands on that one in the first seconds. The guidance
+then believes it is pointing the opposite way, its corrections fly it straight, and straight flight
+is exactly what never reveals the mistake. Those drops land more than 50 m away, most of them
+100–200 m: 3 of 300 gusty drops with the original weave, 5 of 300 with the out-and-back weave.
+Holding the bias estimate within ±45°, as `ekf.py` already does for airspeed, removed every one,
+and in steady wind it did not change a single drop flown by either weave. It is now part of
+`ekf.py`.
+
+![How well the wind can be known](figures/windbound.png)
+
+---
+
 # Glossary
 
 | Term | Meaning |
@@ -678,4 +899,10 @@ broke, and the model says exactly which assumptions were made.
 | **EKF** | Kalman filter that linearises a nonlinear model using the Jacobian |
 | **Observability** | Whether a quantity can be determined at all from the data you are collecting |
 | **Monte Carlo** | Running many randomised trials and reporting the distribution |
+| **Logarithmic spiral** | A curve that keeps a fixed angle to the line joining it to a centre. What the weave law flies |
+| **sinc α** | sin α ÷ α. The average of cos over a sweep from −α to +α |
+| **Out-and-back** | Flying straight away from the target to burn excess height, then turning back |
+| **Gate** | A point 3 turn radii short of the target, where the straight final approach begins |
+| **Fisher information** | How strongly the measurements change when an unknown changes |
+| **Cramér–Rao bound** | The smallest error any unbiased estimator can reach: the inverse of the Fisher information |
 | **JPADS** | The military guided-airdrop systems this is a cheap answer to |

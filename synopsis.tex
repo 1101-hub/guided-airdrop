@@ -5,16 +5,18 @@
 %  Compile: pdflatex synopsis  (twice, for cross-references)
 %
 %  Figures required in ./figures/ :
-%     drop_none.png            Fig 1(a)  screenshot from docs/ (no estimate)
-%     drop_ekf.png             Fig 1(b)  screenshot from docs/ (EKF)
-%     fig1a_no_estimate.png    Fig 2(a)
-%     fig1b_ekf_estimate.png   Fig 2(b)
-%     design_chart.png         Fig 3
+%     drop_none.png            Fig 1(a)  docs/capture.html?mode=none
+%     drop_ekf.png             Fig 1(b)  docs/capture.html?mode=ekf
+%     fig1a_no_estimate.png    Fig 2(a)  model/tracks.py
+%     fig1b_ekf_estimate.png   Fig 2(b)  model/tracks.py
+%     design_chart.png         Fig 3     model/design.py
 %  All are generated title-less; captions carry the text.
 %
 %  Fig 1 is captured from the interactive page at
-%    wind 2.0 m/s, direction 90 deg, height 30 m, loading 1.20, bias +10 deg
-%  Retaking it is just a matter of overwriting those two files.
+%    wind 2.0 m/s, direction 90 deg, height 40 m, loading 1.20, bias +10 deg
+%  (&wind=2&dir=90&h=40&load=1.2&bias=10), chosen so each miss lies near its
+%  configuration's median in Table 1. Table 1 is `python montecarlo.py 150 1`;
+%  the gusty sentence is `python montecarlo.py 150 1 gusty`.
 % =====================================================================
 
 \documentclass[11pt,a4paper]{article}
@@ -37,6 +39,12 @@
 \captionsetup[sub]{font=small,justification=raggedright,singlelinecheck=false}
 \setlength{\parskip}{4pt}
 \setlength{\parindent}{0pt}
+% Pack float-only pages from the top instead of spreading the floats apart.
+\makeatletter
+\setlength{\@fptop}{0pt}
+\setlength{\@fpsep}{16pt}
+\setlength{\@fpbot}{0pt plus 1fil}
+\makeatother
 
 % ------------------------------------------------- header / footer (minimal)
 \definecolor{accent}{HTML}{3A5BA0}
@@ -90,19 +98,21 @@ with No Wind Sensor on Board\par}
 \vspace*{0.6cm}
 \end{titlepage}
 
+
 % ---------------------------------------------------------------- ABSTRACT
 \section*{Abstract}
 
 Relief supplies airdropped to flood-isolated communities drift with the wind and
 land away from the intended point. This work simulates a self-steering parafoil
-carrying no wind sensor and asks what bounds its accuracy. Dubins path
-planning is combined with a law producing a path of prescribed rather than
-minimum length; an Extended Kalman Filter (EKF) estimates wind, airspeed and
-heading bias from satellite velocity. Over $N=150$ randomised drops the median
-miss distance falls from $8.57$~m without a wind estimate to $3.89$~m with the
-EKF ($95\%$ CI $2.85$--$5.28$), a paired median reduction of $4.26$~m. Turn
-radius scales linearly with wing loading and the loading needed to exceed wind
-speed $W$ scales as $W^{2}$, so the error floor scales as $W^{2}$.
+carrying no wind sensor and asks what bounds its accuracy. A proof that the
+path-length law holds the ratio of distance to remaining path constant shows
+why, as flown, it drifts into a holding circle; an out-and-back leg replaces the
+circle. An Extended Kalman Filter (EKF) infers the wind from satellite velocity.
+Over $N=150$ randomised drops not used for tuning,
+the median miss is $0.53$~m ($95\%$ CI $0.41$--$0.67$), against $4.29$~m for the
+original law and $1.49$~m for model-predictive control. Miss distance scales with
+turn radius and the loading needed to exceed wind speed $W$ as $W^{2}$, so the
+error floor scales as $W^{2}$.
 
 % ------------------------------------------------------------ INTRODUCTION
 \section{Introduction}
@@ -111,43 +121,41 @@ A cloudburst on 19 July 2026 flooded four districts of Upper Assam; by 25 July,
 705,000 people were affected and 80,000 remained
 unreached (Tribune India, 2026; Onmanorama, 2026).
 Indian Air Force helicopters airdropped supplies, and the Chief Minister stated
-an intention to attempt ``targeted drops in larger quantities'' (ANI, 2026). A
-payload released without guidance is advected by the air mass throughout its
-descent: a requirement for targeted delivery implies current delivery is
-untargeted.
+an intention to attempt ``targeted drops in larger quantities'' (ANI, 2026): a
+requirement for targeted delivery implies current delivery is untargeted.
 
 A parafoil is a ram-air canopy that glides, so horizontal displacement can be
 commanded during descent. Guided parafoils are established
 technology: the Naval Postgraduate School \emph{Snowflake} has landed within
 $3$~m of target (Naval Postgraduate School, n.d.), and the open-source ParaDrone
 plans Dubins paths on microcontroller hardware (Daniel, n.d.). This work claims
-no priority over either; it supplies a design analysis they do not report,
-relating wing loading and wind speed to the bound on landing error.
+no priority over either; it adds a proof correcting the energy-management law
+and a design analysis relating wing loading and wind speed to the bound on
+landing error.
 \Cref{fig:drop} shows one descent flown both ways.
 
 \begin{figure}[htbp]
 \centering
 \begin{subfigure}[b]{0.49\textwidth}
   \centering\includegraphics[width=\textwidth]{figures/drop_none.png}
-  \caption{No wind estimate. Miss distance $7.33$~m.}
+  \caption{No wind estimate. Miss distance $11.19$~m.}
   \label{fig:drop-none}
 \end{subfigure}\hfill
 \begin{subfigure}[b]{0.49\textwidth}
   \centering\includegraphics[width=\textwidth]{figures/drop_ekf.png}
-  \caption{EKF estimate. Miss distance $3.64$~m.}
+  \caption{EKF estimate. Miss distance $0.95$~m.}
   \label{fig:drop-ekf}
 \end{subfigure}
 \caption{One descent, seen two ways, from the interactive model. The upper panel
 of each pair is the flight from the side, projected onto the release--target
-line, showing the canopy gliding forward as it descends at a constant rate; the
-lower panel is the same flight from above, where the miss distance is exact in
-both directions. The helicopter marks the release point, the flag and the cross
-mark the target. The two figures share identical axes and identical conditions
---- wind $2.0$~m\,s$^{-1}$ from the south, release height $30$~m, wing loading
+line; the lower panel is the same flight from above, where the miss distance is
+exact in both directions. The helicopter marks the release point, the flag and
+the cross mark the target. Both share identical axes and conditions --- wind
+$2.0$~m\,s$^{-1}$ from the south, release height $40$~m, wing loading
 $1.2$~kg\,m$^{-2}$, magnetometer bias $+10^{\circ}$ --- differing only in whether
-the guidance estimates the wind. These are single flights, shown to make the
-trajectory concrete; the statistical comparison is in \cref{tab:results}. The
-model can be flown interactively at
+the guidance estimates the wind. The conditions were chosen so that each miss
+lies near its configuration's median in \cref{tab:results}, where the
+statistical comparison is made. The model can be flown interactively at
 \url{https://1101-hub.github.io/guided-airdrop/}.}
 \label{fig:drop}
 \end{figure}
@@ -155,8 +163,7 @@ model can be flown interactively at
 % ------------------------------------------------------------------ METHODS
 \section{Methods}
 
-\paragraph{Flight model.} As a point mass in steady glide with lift equal to
-weight, the parafoil has airspeed
+\paragraph{Flight model.} In steady glide, with lift equal to weight, airspeed is
 \begin{equation}\label{eq:v}
 v \;=\; \sqrt{\frac{2g}{\rho C_L}}\;\sqrt{\frac{m}{S}},
 \end{equation}
@@ -166,100 +173,106 @@ advected downwind whatever the control input. Values used were $C_L = 0.80$,
 $C_D = 0.27$ and $20^{\circ}$ bank.
 
 \paragraph{Path planning.} Under a minimum turn radius the shortest route between
-oriented configurations is a Dubins path: at most three turning or straight
-segments in one of six orderings (Dubins, 1957). All six closed forms were
-verified against step-wise integration (largest endpoint disagreement
-$9.0\times10^{-12}$~m over $3{,}514$ solutions).
+oriented configurations is one of six three-segment Dubins paths (Dubins, 1957);
+all six closed forms agree with step-wise integration to $9.0\times10^{-12}$~m
+over $3{,}514$ solutions.
 
+\paragraph{Path-length control.} Constant sink rate fixes time aloft and path
+length $s$ at release, so the path needs prescribed, not minimum, length.
+Flying at angle $\alpha$ to the bearing closes distance $d$ at $v\cos\alpha$
+while $s$ shrinks at $v$, so over a step $\Delta t$
+\begin{equation}\label{eq:ratio}
+\frac{d - v\cos\alpha\,\Delta t}{s - v\,\Delta t} \;=\; \frac{d}{s}
+\quad\Longleftrightarrow\quad \cos\alpha = \frac{d}{s}.
+\end{equation}
+The law $\cos\alpha = d/s$ thus holds $r = d/s$ constant: $\alpha$ is fixed at
+release and the track is a logarithmic spiral ending at touchdown. A
+turn-rate-limited sweep over $\pm\alpha$ closes at the mean rate
+$v\sin\alpha/\alpha > v\cos\alpha$, so
+$\mathrm{d}r/\mathrm{d}\ln s = \sin\alpha/\alpha - \cos\alpha > 0$: $r$ decays
+into the holding circle, which leaves the target at the centre of the vehicle's
+turning circle. Instead, below $r = 2/\pi$ the vehicle flies straight away from
+the target, and $r = (d-3R)/(s-3R)$ is measured to a gate three turn radii $R$
+short, leaving a straight final approach; both settings were tuned on $150$
+separate drops.
 
-\paragraph{Path-length control.} Sink rate is constant, so time aloft and
-distance flown are fixed at release: the path needs prescribed, not minimum,
-length. A track at angle $\alpha$ to the bearing extends path length by
-$1/\cos\alpha$, giving the law $\cos\alpha = d/s$ for remaining distance $d$ and
-budget $s$; $\alpha$ alternates in sign. As altitude falls,
-$d/s \to 1$ and $\alpha \to 0$, giving a straight final approach with no mode
-change. Excess altitude is spent in a holding circle.
-
-
-\paragraph{Wind estimation.} No wind sensor is carried. An EKF (Kalman, 1960)
-maintains wind components $w_x$, $w_y$, airspeed $v_a$ and magnetometer bias $b$
-from GNSS ground velocity, nonlinearity entering through $b$ in the heading
-trigonometry. A headwind and an airspeed underestimate are indistinguishable on a
-fixed heading, leaving the state unobservable; turning separates them, and
-path-length control already turns.
-
+\paragraph{Wind estimation.} An EKF (Kalman, 1960) estimates wind, airspeed and magnetometer bias $b$ from GNSS ground velocity. On
+a fixed heading a headwind and a slow airspeed are indistinguishable; turning,
+which path-length control already does, separates them. A solution with $b$
+reversed also fits a straight leg; gusty trials occasionally locked onto it, so
+$b$ is held within $\pm45^{\circ}$.
 
 \paragraph{Simulation.} Descent is integrated at $\Delta t = 0.05$~s, replanning
-every step, and guidance sees only GNSS velocity with Gaussian noise of
-$0.25$~m\,s$^{-1}$ and a magnetometer bias from $\pm12^{\circ}$, never the
-simulated wind. Each trial draws wind $0$--$3.2$~m\,s$^{-1}$ with uniform heading
-and release height $20$--$60$~m, flown three times under identical conditions:
-\emph{no-estimate} (still air), \emph{EKF} (estimated onboard) and
-\emph{true-wind} (supplied). \emph{Miss distance} is
-horizontal separation between touchdown and target; intervals are bootstrap
-percentiles from $20{,}000$ resamples.
+every step; guidance sees GNSS velocity with noise $0.25$~m\,s$^{-1}$ and a
+magnetometer biased by up to $\pm12^{\circ}$, never the simulated wind. Each
+trial draws wind $0$--$3.2$~m\,s$^{-1}$ from any heading and release height
+$20$--$60$~m, flown under five configurations: \emph{no-estimate} (still air
+assumed), \emph{original law} (EKF, holding circle), \emph{EKF},
+\emph{true-wind} (supplied) and \emph{MPC} (terminal miss re-optimised each
+second from the EKF estimate). A gusting variant adds $1/7$ power-law shear and
+Ornstein--Uhlenbeck gusts of $0.25W + 0.15$~m\,s$^{-1}$.
 
 % ------------------------------------------------------------------ RESULTS
 \section{Results}
 
 \begin{figure}[htbp]
 \centering
-\begin{subfigure}[b]{0.47\textwidth}
+\begin{subfigure}[t]{0.47\textwidth}
   \centering\includegraphics[width=\textwidth]{figures/fig1a_no_estimate.png}
-  \caption{No-estimate configuration. Median miss distance $15.03$~m.}
+  \caption{No-estimate configuration. Median miss distance $38.11$~m.}
   \label{fig:traj-none}
 \end{subfigure}\hfill
-\begin{subfigure}[b]{0.47\textwidth}
+\begin{subfigure}[t]{0.47\textwidth}
   \centering\includegraphics[width=\textwidth]{figures/fig1b_ekf_estimate.png}
-  \caption{EKF configuration. Median miss distance $2.26$~m.}
+  \caption{EKF configuration. Median miss distance $0.65$~m.}
   \label{fig:traj-ekf}
 \end{subfigure}
-\caption{Ground tracks of $N=8$ descents, plotted in a target-centred frame with
-east and north in metres on identical axes in both panels. The same eight sets of
-conditions are flown in each panel, with wind speed drawn from
-$1.0$--$3.0$~m\,s$^{-1}$ and release height from $30$--$55$~m. The filled circle
-at the origin marks release, the cross marks the target, and filled circles at
-track ends mark touchdown. Touchdown points are dispersed in
-\cref{fig:traj-none} and concentrated near the target in \cref{fig:traj-ekf}.}
+\caption{Ground tracks of $N=8$ descents on identical axes, east and north in
+metres. The same eight sets of conditions are flown in each panel, with wind
+speed drawn from $1.0$--$3.0$~m\,s$^{-1}$ and release height from $30$--$55$~m.
+The filled circle at the origin marks release, the cross marks the target, and
+filled circles at track ends mark touchdown. Without an estimate the out-and-back
+legs meet the wind unaccounted for and touchdown is dispersed; with the EKF it
+is concentrated at the target.}
 \label{fig:traj}
 \end{figure}
 
-\Cref{fig:traj} shows eight descents per configuration; \cref{tab:results} covers
-$N = 150$ randomised drops. Compared
-trial by trial, the median reduction from adding the EKF is $4.26$~m ($95\%$ CI
-$3.08$--$6.57$), and the EKF gives the smaller miss distance in $112$ of $150$
-trials; wind velocity is recovered to a median error of $0.104$~m\,s$^{-1}$
-($0.096$--$0.112$). The EKF and true-wind intervals overlap over most of their
-range, so those configurations are not separated at this sample size.
+\Cref{fig:traj} shows eight descents and \cref{tab:results} all $150$. Trial by trial, the out-and-back law lands closer than the original in
+$130$ of $150$ drops (median reduction $2.63$~m, $95\%$ CI $1.79$--$3.97$) and
+than MPC in $119$ ($0.56$~m, $0.38$--$0.78$); EKF and true-wind are not
+separated. Wind is recovered to a median error of $0.103$~m\,s$^{-1}$. With
+gusts the medians are $1.57$~m (EKF), $5.02$~m (original law) and $2.86$~m
+(MPC). For the original law, integrating $\mathrm{d}r/\mathrm{d}\ln s$ predicts
+the simulated $r$ to within $0.002$.
 
 \begin{table}[htbp]
 \centering
-\caption{Miss distance by guidance configuration over $N=150$ randomised drops.
-Conditions are identical across rows and only the wind information available to
-the guidance differs. Intervals on the median are $95\%$ bootstrap percentile
-intervals; the uncertainty on the mean is the standard error.}
+\caption{Miss distance by configuration over $N=150$ randomised drops not used
+for tuning. Conditions are identical across rows; only the guidance law and the
+wind information differ. Intervals on the median are $95\%$ bootstrap percentile
+intervals from $20{,}000$ resamples; the uncertainty on the mean is the standard
+error.}
 \label{tab:results}
 \small
 \begin{tabular}{lccc}
 \toprule
 Configuration & Median (m) & Mean (m) & $90$th percentile (m) \\
 \midrule
-No-estimate & $8.57$ ($6.49$--$12.46$) & $11.52 \pm 0.81$ & $24.27$ \\
-EKF         & $3.89$ ($2.85$--$5.28$)  & $4.94 \pm 0.31$  & $10.75$ \\
-True-wind   & $4.62$ ($3.37$--$5.44$)  & $4.84 \pm 0.32$  & $10.93$ \\
+No-estimate  & $10.98$ ($8.07$--$15.74$) & $17.52 \pm 1.39$ & $42.02$ \\
+Original law & $4.29$ ($3.21$--$4.72$)   & $4.56 \pm 0.28$  & $10.02$ \\
+EKF          & $0.53$ ($0.41$--$0.67$)   & $1.15 \pm 0.13$  & $3.19$ \\
+True-wind    & $0.49$ ($0.39$--$0.76$)   & $1.27 \pm 0.12$  & $3.44$ \\
+MPC          & $1.49$ ($1.14$--$2.08$)   & $2.05 \pm 0.14$  & $4.39$ \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Two scaling relations follow from \cref{eq:v}. Turn radius
-$R = v^{2}/(g\tan\phi)$ at bank angle $\phi$, with $v \propto \sqrt{m/S}$,
-gives $R \propto m/S$: across loadings $0.3$--$2.4$~kg\,m$^{-2}$ the ratio
-$R/(m/S)$ is $4.7694$~m$^{3}$\,kg$^{-1}$, constant to $1.9\times10^{-14}\%$. Wind
-penetration requires $v > W$, giving $(m/S)_{\min} \propto W^{2}$: for
-$W = 2.0$--$4.0$~m\,s$^{-1}$ the ratio $(m/S)_{\min}/W^{2}$ is
-$0.058722$~kg\,m$^{-2}$(m\,s$^{-1}$)$^{-2}$, constant to
-$1.2\times10^{-14}\%$. Both sit at double-precision level: algebraic
-identities, not fits. Composing them gives
+From \cref{eq:v}, turn radius $R = v^{2}/(g\tan\phi)$ at bank $\phi$ gives
+$R \propto m/S$, and penetration ($v > W$) gives $(m/S)_{\min} \propto W^{2}$;
+both ratios are constant to double precision. Miss distance follows $R$: across
+loadings $0.4$--$2.4$~kg\,m$^{-2}$ with $W$ at $45$--$75\%$ of airspeed, the
+median miss is $0.12$--$0.18\,R$, the spread across loadings falling from about
+$5\times$ in metres to $1.5\times$ in units of $R$. Composing,
 \begin{equation}\label{eq:scaling}
 R_{\min} \;\propto\; W^{2}.
 \end{equation}
@@ -270,38 +283,37 @@ R_{\min} \;\propto\; W^{2}.
 \includegraphics[width=0.82\textwidth]{figures/design_chart.png}
 \caption{Median miss distance over wing loading $m/S$ and wind speed $W$, from
 $24$ drops at each of $13\times11$ grid points in the EKF configuration at a
-release height of $30$~m. Contours are labelled in metres. The line marks
-$v = W$; in the shaded region below and left of it airspeed does not exceed wind
-speed and no guided descent is possible. Miss distance is smallest at low wing
-loading and low wind speed, and exceeds $12$~m at the highest loadings
-irrespective of wind speed.}
+release height of $30$~m. Contours are labelled in metres. The solid line marks
+$v = W$; in the shaded region above it airspeed does not exceed wind speed and no
+guided descent is possible. Along the dashed line, the lightest loading whose
+airspeed exceeds $W$ by $35\%$, the median miss rises with turn radius from
+$0.2$~m in light wind to $1.1$~m at $4$~m\,s$^{-1}$, staying near $0.13R$. It
+exceeds $8$~m only at loadings above $2.3$~kg\,m$^{-2}$ in light wind, where a
+$30$~m release leaves about eight turn radii of path.}
 \label{fig:design}
 \end{figure}
 
 % --------------------------------------------------------------- DISCUSSION
 \section{Discussion}
 
-The paired reduction establishes that onboard wind estimation improves accuracy
-here. That the EKF is not separated from true-wind is consistent with its
-correcting two error sources where true-wind corrects one: supplying wind leaves
-the $\pm12^{\circ}$ magnetometer bias uncorrected, which the filter estimates
-jointly. Separating them would need a larger sample.
+The law is exact; its turn-rate-limited realisation drifts, and the drift leads
+into a holding circle that defeats the vehicle. Correcting the sweep to
+$\sin\alpha/\alpha = r$ held $r$ constant without reducing miss distance;
+removing the circle did. The wind estimate is now essential: without it,
+outbound and return legs meet the wind in opposite directions and the $90$th
+percentile reached $42$~m.
 
 \Cref{eq:scaling} follows from two competing requirements: penetrating wind of
-speed $W$ demands a wing loading rising as $W^{2}$, while turn radius rises
-linearly with loading and bounds the smallest correction achievable in the final
-seconds. Specifying for wind never encountered therefore degrades accuracy in all
-conditions, including calm. The appropriate choice is the lowest
-loading satisfying $v > W$ with margin; set by ballast, it can be matched to the
-forecast before release, unlike canopy area.
+speed $W$ demands loading rising as $W^{2}$, and miss distance rises with turn
+radius, linear in loading. Specifying for wind never encountered therefore
+degrades accuracy in all conditions. The appropriate choice is the lowest
+loading satisfying $v > W$ with margin, set by ballast before release.
 
-Three limitations bound these results: turbulence is absent, so the wind field is
-uniform and steady and the accuracy reported is an upper bound; canopy
-deformation is excluded, fixing $C_L$ and $C_D$; and actuator dynamics are
-excluded, so turns begin instantaneously. Quantifying this optimism requires
-flight measurement; the model specifies a test configuration ---
-$1$~m$^{2}$ canopy, $0.5$--$0.8$~kg payload, $20$~m minimum release height ---
-so it can be falsified rather than fitted.
+The results are optimistic: guidance uses exact position and altitude, $C_L$ and
+$C_D$ are fixed, turns begin instantaneously, and the gusts stand in for measured
+turbulence. The model specifies a test configuration --- $1$~m$^{2}$ canopy,
+$0.5$--$0.8$~kg payload, $20$~m minimum release height --- so it can be
+falsified rather than fitted.
 
 % --------------------------------------------------------------- REFERENCES
 \section*{References}
