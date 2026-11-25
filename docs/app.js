@@ -24,7 +24,8 @@ const MODE_NAME = { none: 'no idea about the wind',
 
 /* ------------------------------------------------------------ page state */
 const S = {
-  wind: 1.6, dir: 45, height: 40, load: 1.2, bias: 6,
+  // The paper's Figure 1 drop, so the page opens on the same flight.
+  wind: 2.0, dir: 90, height: 40, load: 1.2, bias: 10,
   mode: 'ekf', straight: false,
   current: null, prev: null, lastDrop: null, attempts: [],
 };

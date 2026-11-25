@@ -172,15 +172,15 @@
     <div>
       <div><span class="cue "><span class="a">&#9654;</span>drag these</span></div>
       <label class="ctl"><span class="lab">wind speed <span class="val" id="vWind">1.6 m/s</span></span>
-        <input type="range" id="sWind" min="0" max="4" step="0.1" value="1.6"></label>
+        <input type="range" id="sWind" min="0" max="4" step="0.1" value="2"></label>
       <label class="ctl"><span class="lab">wind direction <span class="val" id="vDir">45&deg;</span></span>
-        <input type="range" id="sDir" min="0" max="360" step="5" value="45"></label>
+        <input type="range" id="sDir" min="0" max="360" step="5" value="90"></label>
       <label class="ctl"><span class="lab">drop height <span class="val" id="vH">40 m</span></span>
         <input type="range" id="sH" min="20" max="60" step="1" value="40"></label>
       <label class="ctl"><span class="lab">how heavy, per m&sup2; of canopy <span class="val" id="vL">1.20 kg/m&sup2;</span></span>
         <input type="range" id="sL" min="0.25" max="2.5" step="0.05" value="1.2"></label>
       <label class="ctl"><span class="lab">how wrong the compass is <span class="val" id="vB">+6&deg;</span></span>
-        <input type="range" id="sB" min="-12" max="12" step="1" value="6"></label>
+        <input type="range" id="sB" min="-12" max="12" step="1" value="10"></label>
 
       <p class="tag" style="margin:20px 0 6px">how much does it know about the wind?</p>
       <div><span class="cue pink"><span class="a">&#9654;</span>click one</span></div>
@@ -249,9 +249,9 @@
         budget <em>s</em>. The target is only <em>d</em> away, so it has flying to waste.</p>
       <div class="eq">cos&nbsp;&alpha; = d / s
         <small>Fly at angle &alpha; to the target and your path stretches by 1/cos&nbsp;&alpha;.
-        Set &alpha; from that and the extra flying is spent exactly. As it descends <em>d/s</em>
-        rises to 1, &alpha; falls to 0, and the weave straightens into a final approach on its
-        own &mdash; no switching logic.</small></div>
+        Set &alpha; from that and the extra flying is spent exactly: <em>d/s</em> then stays
+        constant all the way down, and the track is a logarithmic spiral. With lots of height to
+        spare it flies straight out and back instead, then weaves in.</small></div>
       <div><span class="cue grn"><span class="a">&#9654;</span>click to drop both</span></div>
       <button class="btn" id="bGlide">&#9660; drop both</button>
       <div class="readout">
@@ -504,20 +504,21 @@
   <table>
     <thead><tr><th>what it knows</th><th>typical miss</th><th>average</th><th>worst 10%</th></tr></thead>
     <tbody>
-      <tr><td>nothing</td><td class="n">8.57 m</td><td class="n">11.52 &plusmn; 0.81</td><td class="n">24.27 m</td></tr>
-      <tr class="key"><td>works out the wind</td><td class="n">3.89 m</td><td class="n">4.94 &plusmn; 0.31</td><td class="n">10.75 m</td></tr>
-      <tr><td>simply told the wind</td><td class="n">4.62 m</td><td class="n">4.84 &plusmn; 0.32</td><td class="n">10.93 m</td></tr>
+      <tr><td>nothing</td><td class="n">10.98 m</td><td class="n">17.52 &plusmn; 1.39</td><td class="n">42.02 m</td></tr>
+      <tr class="key"><td>works out the wind</td><td class="n">0.53 m</td><td class="n">1.15 &plusmn; 0.13</td><td class="n">3.19 m</td></tr>
+      <tr><td>simply told the wind</td><td class="n">0.49 m</td><td class="n">1.27 &plusmn; 0.12</td><td class="n">3.44 m</td></tr>
     </tbody>
   </table>
-  <h3>Why the last row is not a win</h3>
-  <p>Row 2 looks better than row 3, but the error bars overlap, so <strong>those two are not
-    separated</strong> at 150 drops. The honest claim is the paired one: drop for drop,
-    working out the wind cuts the miss by <strong class="pink">4.26 m</strong>, and wins
-    <strong>112 times out of 150</strong>.</p>
+  <h3>Rows 2 and 3 are a tie</h3>
+  <p>Their error bars overlap, so <strong>those two are not separated</strong> at 150 drops:
+    working the wind out on board does as well as being told it. The honest claim is the paired
+    one: drop for drop, working out the wind cuts the miss by
+    <strong class="pink">9.42 m</strong>, and wins <strong>139 times out of 150</strong>.</p>
   <h3>What this leaves out</h3>
-  <p>No gusts, no canopy flexing, no servo lag. These numbers are a <strong>best case</strong>.
-    The model names a test build &mdash; 1 m&sup2; canopy, 0.5&ndash;0.8 kg &mdash; so a real
-    flight can prove it wrong.</p>
+  <p>With gusts and wind that changes with height, the typical miss rises to 1.57 m. No canopy
+    flexing, no servo lag, and the guidance knows its height exactly. These numbers are a
+    <strong>best case</strong>. The model names a test build &mdash; 1 m&sup2; canopy,
+    0.5&ndash;0.8 kg &mdash; so a real flight can prove it wrong.</p>
   <h3>Not the first guided parafoil</h3>
   <p>The Naval Postgraduate School's <em>Snowflake</em> lands within 3 m, and ParaDrone already
     flies Dubins paths on a hobby microcontroller. No priority is claimed over either. What is new is the design analysis they do not publish.</p>

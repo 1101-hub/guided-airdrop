@@ -50,12 +50,22 @@ def steer_command(path, ds):
 def simulate(target, wind_true, params, height0=30.0, state0=(0.0, 0.0, 0.0),
              wind_assumed=None, dt=0.1, replan_every=1.0, wind_estimator=None,
              gps_noise=0.25, heading_noise_deg=3.0, heading_bias_deg=0.0,
-             seed=0):
+             controller=None, wind_true_fn=None, roll_tau=None, seed=0):
     """Fly one descent. Returns a dict with the track and the miss distance.
 
     wind_estimator : optional object with .update(...) and .estimate() used to
                      infer the wind in flight (see ekf.py). When given, the
                      guidance uses the ESTIMATE rather than `wind_assumed`.
+    controller     : optional guidance object with a .command(state, target,
+                     wind, height) -> (turn, ...) interface. Defaults to
+                     OutAndBackGuidance; pass G.WeaveGuidance for the original
+                     weave, or an optctrl.MPCGuidance to fly MPC.
+    wind_true_fn   : optional callable (x, y, z, t, dt) -> (wx, wy) for a wind
+                     field that varies with height/time (see windfield.py).
+                     When given it overrides the constant `wind_true`.
+    roll_tau       : optional first-order roll time constant (s). None = turns
+                     are instantaneous (the original behaviour); a value adds
+                     actuator lag so a commanded turn is followed, not snapped to.
     """
     v_h, v_z, R = params["v_h"], params["v_z"], params["R"]
     omega = v_h / R                      # max turn rate, rad/s
@@ -67,12 +77,13 @@ def simulate(target, wind_true, params, height0=30.0, state0=(0.0, 0.0, 0.0),
     z = height0
     wind_true = np.asarray(wind_true, float)
 
-    ctrl = G.WeaveGuidance(params)
+    ctrl = controller if controller is not None else G.OutAndBackGuidance(params)
     rng = np.random.default_rng(seed)
     h_bias = np.radians(heading_bias_deg)
     h_noise = np.radians(heading_noise_deg)
     track = []
     t = 0.0
+    turn_act = 0.0                       # actual turn, lagged behind command
 
     while z > 0.0:
         # What the compass says. Every run has the same physical bias; only
@@ -81,7 +92,11 @@ def simulate(target, wind_true, params, height0=30.0, state0=(0.0, 0.0, 0.0),
 
         if wind_estimator is not None:
             w_guess = np.asarray(wind_estimator.estimate(), float)
-            th_ctrl = th_meas - wind_estimator.bias      # bias-corrected
+            if hasattr(wind_estimator, "heading"):
+                # Compass-free estimator (circlefit.py): heading from GPS.
+                th_ctrl = wind_estimator.heading(th_meas)
+            else:
+                th_ctrl = th_meas - wind_estimator.bias  # bias-corrected
         else:
             w_guess = np.asarray(wind_assumed, float)
             th_ctrl = th_meas                            # stuck with the bias
@@ -90,9 +105,17 @@ def simulate(target, wind_true, params, height0=30.0, state0=(0.0, 0.0, 0.0),
         mode = "weave" if alpha > 0.05 else "approach"
 
         # --- integrate one step ------------------------------------------
-        th = th + turn * omega * dt
+        if roll_tau:
+            turn_act += (turn - turn_act) * (dt / roll_tau)
+        else:
+            turn_act = turn
+        th = th + turn_act * omega * dt
         v_air = np.array([v_h * np.cos(th), v_h * np.sin(th)])
-        v_ground = v_air + wind_true
+        if wind_true_fn is not None:
+            w_now = np.asarray(wind_true_fn(x, y, z, t, dt), float)
+        else:
+            w_now = wind_true
+        v_ground = v_air + w_now
 
         if wind_estimator is not None:
             # The filter only ever sees what a real vehicle can measure: a

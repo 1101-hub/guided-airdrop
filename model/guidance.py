@@ -279,9 +279,8 @@ class WeaveGuidance:
 
     and weave from side to side at that angle. Need 20% more path? Fly 33.6
     degrees off. Need double? Fly 60 degrees off. The geometry does the
-    arithmetic for you, and it is continuous -- as height runs out, d/B rises
-    to 1, alpha falls smoothly to zero, and the weave straightens out into a
-    final approach without any switching logic.
+    arithmetic for you. Held exactly, the law keeps d/B constant for the whole
+    descent (spiral.py proves it), so alpha does NOT fall to zero on its own.
 
     Why not just circle
     -------------------
@@ -323,9 +322,12 @@ class WeaveGuidance:
 
         Orbiting makes ZERO net progress, which is exactly what you want when
         you are early. As height bleeds off, budget shrinks, d/budget rises,
-        and the vehicle rolls out of the orbit into the weave and then into a
-        straight final approach all on its own -- no mode-switching logic, just
-        one inequality.
+        and the vehicle rolls out of the orbit into the weave.
+
+        This class is the ORIGINAL controller, kept for comparison. The swinging
+        weave closes faster than the law intends and drifts into this orbit,
+        and the orbit leaves the target at the centre of the vehicle's own
+        turning circle (spiral.py). OutAndBackGuidance below replaces it.
         """
         v_h, v_z, R = self.p["v_h"], self.p["v_z"], self.p["R"]
         x, y, th = state
@@ -377,6 +379,106 @@ class WeaveGuidance:
 
         turn = np.sign(_wrap(desired - th))
         return float(turn), float(alpha), float(d), float(budget)
+
+
+# ---------------------------------------------------------------------------
+# The flight controller: the weave, with an out-and-back leg and a gate
+# ---------------------------------------------------------------------------
+
+GATE = 3.0                    # turn radii of straight final approach
+WEAVE_MIN = 2.0 / np.pi       # sin(90 deg) / (90 deg): below this, fly out
+
+
+def gated_ratio(state, target_xy, wind_vec, height, params, gate=GATE):
+    """The weave's ratio r, aimed at a gate gate*R short of the target.
+
+    Returns (d, bearing, budget, r) in the air frame. r is
+
+        (d_eff - gR) / (budget - gR)
+
+    with d_eff the Dubins length (the alignment turn charged to the budget, as
+    in WeaveGuidance). Holding r constant brings the vehicle to the gate lined
+    up with exactly gR of budget left. Past the gate, r = 1: fly straight in.
+    """
+    v_h, v_z, R = params["v_h"], params["v_z"], params["R"]
+    x, y, th = state
+    t = height / v_z
+    budget = v_h * t
+    tgt_air = air_frame_target(target_xy, wind_vec, t)
+    dx, dy = tgt_air[0] - x, tgt_air[1] - y
+    d = np.hypot(dx, dy)
+    bearing = np.arctan2(dy, dx)
+    if budget <= 1e-9:
+        return d, bearing, budget, 1.0
+
+    turn_path = DB.solve((x, y, th), (tgt_air[0], tgt_air[1], bearing), R)
+    d_eff = turn_path["length"] if turn_path is not None else d
+
+    g = gate * R
+    if budget <= g or d_eff >= budget:
+        r = 1.0                                  # past the gate: straight in
+    elif d_eff <= g:
+        r = 0.0                                  # inside the gate, too high
+    else:
+        r = (d_eff - g) / (budget - g)
+    return d, bearing, budget, r
+
+
+class OutAndBackGuidance(WeaveGuidance):
+    """The flight controller: WeaveGuidance with the orbit replaced.
+
+    Two changes, and neither helps on its own (spiral.py measures each):
+
+      * OUT-AND-BACK instead of the orbit. When r falls below 2/pi, fly
+        straight AWAY from the target. d then grows at airspeed while the
+        budget shrinks at airspeed, so r climbs as fast as anything can. As
+        soon as r is back above 2/pi, turn and weave in. 2/pi is the average of
+        cos over a +/-90 degree sweep: below it, even the widest sweep that
+        never points away from the target arrives too early.
+
+      * a GATE 3R short of the target. The weave law has no length scale; the
+        vehicle has one, its turn radius. Aiming at the gate leaves 3R of
+        straight final approach, the turning equivalent of the flare reserved
+        in brakes.py.
+
+    The gate size and the 2/pi threshold were chosen on montecarlo.py's drops
+    (seed 0) and confirmed on a fresh set (seed 1). Same interface as
+    WeaveGuidance.
+    """
+
+    def __init__(self, params, gate=GATE, weave_min=WEAVE_MIN, excess="out"):
+        super().__init__(params)
+        self.gate = gate
+        self.weave_min = weave_min
+        self.excess = excess          # "orbit" keeps the old orbit, for ablation
+
+    def command(self, state, target_xy, wind_vec, height):
+        R = self.p["R"]
+        th = state[2]
+        d, bearing, budget, r = gated_ratio(state, target_xy, wind_vec, height,
+                                            self.p, self.gate)
+        if budget <= 1e-9:
+            return 0.0, 0.0, d, budget
+
+        if r < self.weave_min:
+            if self.excess == "out":
+                # ---- OUT: fly directly away; r climbs as fast as it can ----
+                desired = bearing + np.pi
+            else:
+                # ---- ORBIT, exactly as WeaveGuidance ----------------------
+                radial_err = np.clip((d - R) / max(R, 1e-6), -1.0, 1.0)
+                desired = bearing + self.side * (np.pi / 2.0 - radial_err * np.pi / 2.0)
+            return float(np.sign(_wrap(desired - th))), float(np.pi), float(d), float(budget)
+
+        # ---- WEAVE, exactly as WeaveGuidance: cos(alpha) = r ------------------
+        alpha = np.arccos(np.clip(r, -1.0, 1.0))
+        err = _wrap(th - bearing)
+        if self.side > 0 and err > alpha:
+            self.side = -1.0
+        elif self.side < 0 and err < -alpha:
+            self.side = 1.0
+        desired = bearing + self.side * alpha
+        return float(np.sign(_wrap(desired - th))), float(alpha), float(d), float(budget)
 
 
 def _wrap(a):

@@ -5,6 +5,7 @@
      parafoil.py  -> glideState, turnRadius, canPenetrate
      dubins.py    -> dubinsSolve, dubinsSample   (all six closed forms)
      guidance.py  -> WeaveGuidance               (cos(alpha) = d / budget)
+                     OutAndBackGuidance          (the flight controller)
      ekf.py       -> WindEKF                     (state [wx, wy, va, b])
      sim.py       -> simulate                    (receding horizon)
 
@@ -210,6 +211,56 @@ export class WeaveGuidance {
   }
 }
 
+/* The flight controller: the weave with the orbit replaced.
+   The swinging weave closes faster than its law intends and drifts into the
+   orbit, which leaves the target at the centre of the parafoil's own turning
+   circle. Instead: below r = 2/pi fly straight AWAY until r recovers, and aim
+   at a gate 3R short of the target so the last 3R are flown straight. */
+export const GATE = 3.0, WEAVE_MIN = 2 / Math.PI;
+
+export function gatedRatio(state, target, wind, height, params, gate = GATE) {
+  const { vh, vz, R } = params;
+  const [x, y, th] = state;
+  const t = height / vz, budget = vh * t;
+  const tgt = airFrameTarget(target, wind, t);
+  const d = Math.hypot(tgt[0] - x, tgt[1] - y);
+  const bearing = Math.atan2(tgt[1] - y, tgt[0] - x);
+  if (budget <= 1e-9) return { d, bearing, budget, r: 1 };
+  const turnPath = dubinsSolve([x, y, th], [tgt[0], tgt[1], bearing], R);
+  const dEff = turnPath ? turnPath.length : d;
+  const g = gate * R;
+  let r;
+  if (budget <= g || dEff >= budget) r = 1;        // past the gate: straight in
+  else if (dEff <= g) r = 0;                        // inside the gate, too high
+  else r = (dEff - g) / (budget - g);
+  return { d, bearing, budget, r };
+}
+
+export class OutAndBackGuidance extends WeaveGuidance {
+  constructor(params, gate = GATE, weaveMin = WEAVE_MIN) {
+    super(params);
+    this.gate = gate;
+    this.weaveMin = weaveMin;
+  }
+  command(state, target, wind, height) {
+    const th = state[2];
+    const { d, bearing, budget, r } = gatedRatio(state, target, wind, height, this.p, this.gate);
+    if (budget <= 1e-9) return { turn: 0, alpha: 0, d, budget, mode: 'down' };
+    if (r < this.weaveMin) {
+      // OUT — fly directly away; d/budget climbs as fast as it can.
+      return { turn: Math.sign(wrap(bearing + Math.PI - th)), alpha: Math.PI, d, budget, mode: 'out' };
+    }
+    // WEAVE — cos(alpha) = r, exactly as WeaveGuidance.
+    const alpha = Math.acos(Math.max(-1, Math.min(1, r)));
+    const err = wrap(th - bearing);
+    if (this.side > 0 && err > alpha) this.side = -1;
+    else if (this.side < 0 && err < -alpha) this.side = 1;
+    const desired = bearing + this.side * alpha;
+    return { turn: Math.sign(wrap(desired - th)), alpha, d, budget,
+             mode: alpha > 0.05 ? 'weave' : 'approach' };
+  }
+}
+
 /* -------------------------------------------------------------------- EKF */
 
 const mul = (A, B) => A.map(r => B[0].map((_, j) => r.reduce((s, v, k) => s + v * B[k][j], 0)));
@@ -227,7 +278,9 @@ const eye = n => Array.from({ length: n }, (_, i) =>
    Nonlinear in b (it sits inside the heading trigonometry) -> EKF. */
 export class WindEKF {
   constructor(va0, { pWind = 4.0, pVa = 0.5, pBias = 0.3,
-                     qWind = 0.02, qVa = 1e-4, qBias = 1e-6, rGps = 0.25 } = {}) {
+                     qWind = 0.02, qVa = 1e-4, qBias = 1e-6, rGps = 0.25,
+                     biasLimit = Math.PI / 4 } = {}) {
+    this.biasLimit = biasLimit;
     this.x = [0, 0, va0, 0];
     const d = (a, b, c, e) => [[a * a, 0, 0, 0], [0, b * b, 0, 0],
                                [0, 0, c * c, 0], [0, 0, 0, e * e]];
@@ -250,6 +303,10 @@ export class WindEKF {
     const IKH = sub(eye(4), mul(K, H));
     this.P = add(mul(mul(IKH, this.P), T(IKH)), mul(mul(K, this.R), T(K)));
     this.x[2] = Math.max(0.5, Math.min(30, this.x[2]));   // keep airspeed physical
+    // Keep the compass bias physical too: on a straight leg a solution with the
+    // bias 180 degrees out fits equally well, and straight flight never escapes it.
+    if (this.biasLimit != null)
+      this.x[3] = Math.max(-this.biasLimit, Math.min(this.biasLimit, this.x[3]));
     this.n++;
   }
   estimate() { return [this.x[0], this.x[1]]; }
@@ -290,7 +347,7 @@ export function simulate({
   const omega = vh / R;                       // max turn rate, rad/s
   let [x, y, th] = state0, z = height0, t = 0;
 
-  const ctrl = new WeaveGuidance(params);
+  const ctrl = new OutAndBackGuidance(params);
   const r = rng(seed);
   const hBias = headingBiasDeg * Math.PI / 180;
   const hNoise = headingNoiseDeg * Math.PI / 180;

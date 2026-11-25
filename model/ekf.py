@@ -70,7 +70,7 @@ class WindEKF:
     def __init__(self, va0, wind0=(0.0, 0.0), bias0=0.0,
                  p_wind=4.0, p_va=0.5, p_bias=0.3,
                  q_wind=0.02, q_va=1e-4, q_bias=1e-6,
-                 r_gps=0.25):
+                 r_gps=0.25, bias_limit=np.pi / 4):
         # ---- state ------------------------------------------------------
         self.x = np.array([wind0[0], wind0[1], va0, bias0], dtype=float)
 
@@ -88,6 +88,8 @@ class WindEKF:
         # ---- measurement noise: GPS velocity accuracy -------------------
         self.R = np.eye(2) * r_gps ** 2
 
+        # Largest believable compass bias (see update). None turns the limit off.
+        self.bias_limit = bias_limit
         self.n_updates = 0
 
     # -----------------------------------------------------------------
@@ -123,6 +125,18 @@ class WindEKF:
 
         # Keep airspeed physical -- it cannot be negative or absurd
         self.x[2] = float(np.clip(self.x[2], 0.5, 30.0))
+
+        # And keep the compass bias physical. On a straight leg a whole family
+        # of (wind, airspeed, bias) fits the readings equally well, including
+        # one with the bias 180 degrees out (windbound.py). In gusty wind the
+        # filter occasionally lands on that one in the first seconds; the
+        # guidance then thinks it points the opposite way, flies straight, and
+        # straight flight never reveals the mistake -- the drop lands 100-200 m
+        # away. A real magnetometer is never 45 degrees out, so hold it there.
+        # In steady wind it changes no drop flown by either weave (spiral.py
+        # checks); it does nudge a few MPC drops.
+        if self.bias_limit is not None:
+            self.x[3] = float(np.clip(self.x[3], -self.bias_limit, self.bias_limit))
         self.n_updates += 1
 
     # -----------------------------------------------------------------
