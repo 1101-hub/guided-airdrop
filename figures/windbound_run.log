@@ -1,0 +1,42 @@
+
+  CHECK 1  closed form against brute-force inversion of the full Fisher information
+    largest relative difference over 7 sweeps x 3 cases: 1.1e-12
+
+  CHECK 2  can the bound be reached?  ML fits, N = 200 readings, 400 batches each
+    sweep     case                          along: bound   ML     ratio   across: bound   ML     ratio
+     15 deg   compass, heading known           0.117   0.118    1.01          0.018   0.018    1.01
+     15 deg   compass with unknown bias        0.117   0.124    1.06          0.117   0.112    0.96
+     15 deg   GPS only, no compass             1.722 1641.775   953.67          0.117  33.266   283.89
+     30 deg   compass, heading known           0.059   0.059    1.00          0.018   0.018    1.00
+     30 deg   compass with unknown bias        0.059   0.061    1.03          0.059   0.057    0.97
+     30 deg   GPS only, no compass             0.437   0.517    1.18          0.060   0.062    1.04
+     45 deg   compass, heading known           0.040   0.040    0.99          0.018   0.018    1.00
+     45 deg   compass with unknown bias        0.040   0.038    0.94          0.040   0.040    1.00
+     45 deg   GPS only, no compass             0.199   0.198    0.99          0.041   0.045    1.08
+     60 deg   compass, heading known           0.031   0.032    1.03          0.018   0.017    0.98
+     60 deg   compass with unknown bias        0.031   0.032    1.01          0.031   0.033    1.05
+     60 deg   GPS only, no compass             0.116   0.119    1.02          0.033   0.034    1.05
+     90 deg   compass, heading known           0.023   0.023    1.02          0.018   0.017    0.95
+     90 deg   compass with unknown bias        0.023   0.022    0.97          0.023   0.022    0.98
+     90 deg   GPS only, no compass             0.057   0.057    0.99          0.025   0.025    0.99
+    120 deg   compass, heading known           0.019   0.019    0.99          0.018   0.018    1.03
+    120 deg   compass with unknown bias        0.019   0.020    1.02          0.019   0.019    0.98
+    120 deg   GPS only, no compass             0.037   0.036    0.99          0.023   0.024    1.05
+    180 deg   compass, heading known           0.018   0.018    1.00          0.018   0.019    1.06
+    180 deg   compass with unknown bias        0.018   0.016    0.93          0.018   0.018    1.03
+    180 deg   GPS only, no compass             0.025   0.024    0.97          0.025   0.024    0.96
+
+  CHECK 3  narrow sweeps: along-track variance ratio, GPS-only over biased compass
+      5 deg   exact   1969.8    15/alpha^2   1969.7
+     10 deg   exact    492.6    15/alpha^2    492.4
+     20 deg   exact    123.3    15/alpha^2    123.1
+     30 deg   exact     54.9    15/alpha^2     54.7
+     60 deg   exact     13.8    15/alpha^2     13.7
+    180 deg   exact      2.0    15/alpha^2      1.5
+
+  CHECK 4  100 weave drops: does the bound over the last 10 s rank the filters' errors?
+    compass + EKF       vs biased bound    Spearman 0.51
+    GPS-only circle     vs gps-only bound  Spearman -0.03
+    worst 10% of circle-filter drops: median bound 0.41 m/s, the rest 0.39 m/s
+
+  wrote ../figures/windbound.png

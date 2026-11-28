@@ -201,6 +201,9 @@ class _Recorder:
     def bias(self):
         return self.inner.bias
 
+    def wind_sigma(self):
+        return self.inner.wind_sigma()
+
 
 def _draw(rng):
     """One random condition -- the protocol of experiments.py / montecarlo.py."""

@@ -2,17 +2,16 @@
    scene.js — the two things a judge scans for.
 
      miss  a supply drop with no idea what the wind is doing. Seen side-on so
-           the whole wandering route is readable, it overshoots the target by
-           23.87 m and ends up in the water.
+           the whole wandering route is readable, it misses the target by
+           12.9 m and ends up in the water.
 
-     hit   the same drop, same wind, same seed, with the wind worked out on
-           board. It comes in towards the viewer and lands at their feet, and
-           it carries the first route beside it as a dashed ghost so the two
-           are compared rather than remembered.
+     hit   the same drop, same wind, same seed, flown by my algorithm. It
+           comes in towards the viewer and lands at their feet, and it carries
+           the first route beside it as a dashed ghost so the two are compared
+           rather than remembered.
 
-   Both replay real output from simulate(). Only the playback rate is altered:
-   the descent takes 26.3 s and is shown at SPEED times that, which is why the
-   result card states the true flight time.
+   Both replay real flights of the 6-DOF canopy (trajectory.js), at the true
+   speed: the descent takes 8.1 s.
    =========================================================================== */
 import * as THREE from './vendor/three.module.min.js';
 import {
@@ -20,9 +19,9 @@ import {
   targetRing, floorGrid, card, setCard, heightRuler, pathLine, dashedPathLine,
   billboards,
 } from './models.js?v=2';
-import { roomPath, riverInRoom, REAL_H, ROOM_H, SCALE } from './trajectory.js?v=2';
+import { roomPath, riverInRoom, REAL_H, ROOM_H, SCALE } from './trajectory.js?v=3';
 
-const SPEED = 2.0;                 // playback multiplier; 26.3 s becomes ~13 s
+const SPEED = 1.0;                 // playback multiplier; the 8.1 s descent in real time
 const GHOST_DRAW = 2.0;            // seconds to trace the old route in
 const V = (p) => new THREE.Vector3(p.x, p.y, p.z);
 
@@ -95,7 +94,7 @@ export function buildScene(which) {
   group.add(spl);
 
   /* ------------------------------------------------------------- the cards */
-  const alt = card('ALTITUDE', `${REAL_H} m`, { accent: '#3B54E8', height: 0.055 });
+  const alt = card('ALTITUDE', `${Math.round(REAL_H)} m`, { accent: '#3B54E8', height: 0.055 });
   group.add(alt);
 
   const result = card('', '', { accent: '#FF2E93', height: 0.078 });
@@ -108,7 +107,7 @@ export function buildScene(which) {
   note.position.set(run.landing.x, 0.38, run.landing.z);
   group.add(note);
 
-  const ghostLab = card('LAST TIME', `missed by ${ghostRun ? ghostRun.miss.toFixed(1) : '23.9'} m`,
+  const ghostLab = card('LAST TIME', `missed by ${ghostRun ? ghostRun.miss.toFixed(1) : '?'} m`,
                         { accent: '#FF2E93', height: 0.052 });
   ghostLab.visible = false;
   if (isHit) {

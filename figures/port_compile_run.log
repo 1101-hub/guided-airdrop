@@ -1,0 +1,13 @@
+[17:57:23] arduino-cli compile --fqbn esp8266:esp8266:nodemcuv2:xtal=160 demo/brain
+. Variables and constants in RAM (global, static), used 30352 / 80192 bytes (37%)
+║   SEGMENT  BYTES    DESCRIPTION
+╠══ DATA     1496     initialized variables
+╠══ RODATA   2032     constants       
+╚══ BSS      26824    zeroed variables
+. Instruction RAM (IRAM_ATTR, ICACHE_RAM_ATTR), used 61171 / 65536 bytes (93%)
+║   SEGMENT  BYTES    DESCRIPTION
+╠══ ICACHE   32768    reserved space for flash instruction cache
+╚══ IRAM     28403    code in IRAM    
+. Code in flash (default, ICACHE_FLASH_ATTR), used 256544 / 1048576 bytes (24%)
+║   SEGMENT  BYTES    DESCRIPTION
+╚══ IROM     256544   code in flash   

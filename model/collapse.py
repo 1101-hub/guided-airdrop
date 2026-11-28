@@ -175,8 +175,12 @@ def analyse(M):
         k = np.median(M[c] / Rs[:, None, None], axis=(0, 2))   # pooled curve
 
         # miss ~ R^p : slope of log(miss) against log(R), one fit per ratio
-        slopes = np.array([np.polyfit(np.log(Rs), np.log(med[:, j]), 1)[0]
-                           for j in range(len(RATIOS))])
+        fits = [np.polyfit(np.log(Rs), np.log(med[:, j]), 1) for j in range(len(RATIOS))]
+        slopes = np.array([f[0] for f in fits])
+        # goodness of each log-log fit: R^2 over the six loadings
+        r2 = np.array([1 - np.sum((np.log(med[:, j]) - np.polyval(f, np.log(Rs))) ** 2)
+                       / np.sum((np.log(med[:, j]) - np.log(med[:, j]).mean()) ** 2)
+                       for j, f in enumerate(fits)])
 
         print("\n  %s -- median miss, metres" % names[c])
         print("  loading  " + "".join("  W/V=%.2f" % r for r in RATIOS))
@@ -193,6 +197,8 @@ def analyse(M):
         print("            %s" % "".join("%10.2f" % v for v in slopes))
         print("  mean exponent %.2f  (1.00 = miss proportional to turn radius)"
               % slopes.mean())
+        print("  fit R^2 per ratio (log miss on log R, %d loadings):" % len(LOADINGS))
+        print("            %s" % "".join("%10.3f" % v for v in r2))
         out[c] = dict(med=med, scaled=sc, k=k, slopes=slopes)
 
     # ---- the W^2 law, now with numbers on it -----------------------------

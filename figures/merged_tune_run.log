@@ -1,0 +1,34 @@
+
+  MERGED ALGORITHM: TUNING  (seed set 0, N=150; paired against the first row)
+
+  turn-rate filter of the skid term, 6-DOF airframe, steady wind, predictive law
+    EKF                          median  8.41  90th  16.27  mean  8.96
+    skid-aware, rate filter 0.1 s median  6.75  90th  16.96  mean  8.03  | closer in  85/150, median red  0.77 (-0.18- 1.48), mean red  0.93 +/- 0.61  | learned k median -0.526 s
+    skid-aware, rate filter 0.2 s median  4.27  90th  14.80  mean  6.30  | closer in 104/150, median red  2.26 ( 1.61- 3.27), mean red  2.66 +/- 0.57  | learned k median -0.675 s
+    skid-aware, rate filter 0.3 s median  4.28  90th  13.18  mean  5.82  | closer in 109/150, median red  2.39 ( 1.48- 3.72), mean red  3.14 +/- 0.55  | learned k median -0.790 s
+    skid-aware, rate filter 0.5 s median  3.86  90th  11.57  mean  5.30  | closer in 108/150, median red  2.11 ( 1.57- 3.00), mean red  3.66 +/- 0.54  | learned k median -1.001 s
+    skid-aware, rate filter 0.8 s median  4.80  90th  11.89  mean  5.83  | closer in 108/150, median red  1.93 ( 0.96- 2.74), mean red  3.13 +/- 0.54  | learned k median -1.162 s
+    skid-aware, rate filter 1.39 s median  7.17  90th  13.71  mean  7.90  | closer in  90/150, median red  0.88 ( 0.24- 2.35), mean red  1.06 +/- 0.55  | learned k median -1.353 s
+    skid-aware, rate filter 2 s  median  8.54  90th  16.74  mean  9.28  | closer in  81/150, median red  0.53 (-0.18- 1.40), mean red -0.32 +/- 0.60  | learned k median -1.451 s
+    identified skid coefficient -0.723 s
+
+  gust model sigma (m/s), kinematic model, gusty wind
+    skid-aware                   median  1.47  90th   4.40  mean  2.36
+    merged, sigma 0.3            median  1.19  90th   4.53  mean  1.80  | closer in  89/150, median red  0.18 ( 0.01- 0.44), mean red  0.57 +/- 0.24
+    merged, sigma 0.5            median  1.36  90th   3.87  mean  1.84  | closer in  90/150, median red  0.20 ( 0.02- 0.39), mean red  0.52 +/- 0.26
+    merged, sigma 0.8            median  1.03  90th   3.32  mean  1.50  | closer in  93/150, median red  0.28 ( 0.08- 0.61), mean red  0.87 +/- 0.25
+    merged, sigma 1.2            median  1.17  90th   3.52  mean  1.65  | closer in  88/150, median red  0.25 ( 0.04- 0.49), mean red  0.72 +/- 0.24
+
+  gust model sigma (m/s), kinematic model, steady wind
+    skid-aware                   median  0.16  90th   0.43  mean  0.23
+    merged, sigma 0.3            median  0.20  90th   0.61  mean  0.32  | closer in  45/150, median red -0.02 (-0.05--0.01), mean red -0.09 +/- 0.02
+    merged, sigma 0.5            median  0.15  90th   0.50  mean  0.26  | closer in  50/150, median red  0.00 ( 0.00- 0.00), mean red -0.03 +/- 0.01
+    merged, sigma 0.8            median  0.15  90th   0.42  mean  0.22  | closer in  18/150, median red  0.00 ( 0.00- 0.00), mean red  0.00 +/- 0.01
+    merged, sigma 1.2            median  0.15  90th   0.41  mean  0.23  | closer in   3/150, median red  0.00 ( 0.00- 0.00), mean red  0.00 +/- 0.00
+
+  bank memory (s), kinematic model, gusty wind
+    skid-aware                   median  1.47  90th   4.40  mean  2.36
+    merged, memory 2 s           median  1.03  90th   3.32  mean  1.51  | closer in  94/150, median red  0.28 ( 0.07- 0.61), mean red  0.85 +/- 0.26
+    merged, memory 5 s           median  1.03  90th   3.32  mean  1.50  | closer in  93/150, median red  0.28 ( 0.08- 0.61), mean red  0.87 +/- 0.25
+    merged, memory 10 s          median  0.97  90th   3.25  mean  1.45  | closer in  91/150, median red  0.28 ( 0.05- 0.71), mean red  0.92 +/- 0.25
+    merged, memory 20 s          median  0.97  90th   3.29  mean  1.44  | closer in  96/150, median red  0.28 ( 0.08- 0.70), mean red  0.92 +/- 0.25

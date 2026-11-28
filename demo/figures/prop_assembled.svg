@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="412 40 418 385" width="418" height="385">
+<style>
+  text { font-family: "Segoe UI", Arial, sans-serif; }
+  .lab { fill: #16202a; font-size: 12px; font-weight: 500; }
+  .b { font-weight: 700; }
+  .cap { fill: #586472; font-size: 11.5px; }
+  .mid { text-anchor: middle; } .end { text-anchor: end; }
+  .frame { fill: #ffffff; stroke: #16202a; stroke-width: 1.4; }
+  .frame-mcu { fill: #eef3fb; stroke: #3a78cc; stroke-width: 1.8; }
+  .flow { fill: none; stroke: #16202a; stroke-width: 1.6; }
+  .ah { fill: #16202a; }
+  .canopy { fill: #e9a23b; }
+  .stick { stroke: #a07842; stroke-width: 4; stroke-linecap: round; }
+  .box { fill: #c79a64; } .lid { fill: #b0865a; }
+  .bb { fill: #ebe7dd; stroke: #b9b2a2; stroke-width: 1; }
+  .board { fill: #1c2631; }
+  .servo { fill: #3a78cc; }
+  .arm { stroke: #46545c; stroke-width: 5; stroke-linecap: round; }
+  .horn { fill: #ffffff; stroke: #46545c; stroke-width: 1; }
+  .brake { fill: none; stroke: #e0721a; stroke-width: 2.2; stroke-dasharray: 5 4; }
+  .guide { fill: none; stroke: #586472; stroke-width: 1.3; stroke-dasharray: 3 4; }
+  .ground { stroke: #586472; stroke-width: 1.5; }
+  .badge { fill: #16202a; } .badge-t { fill: #ffffff; font-size: 11px; font-weight: 700; }
+</style>
+<line x1="520" y1="380" x2="520" y2="124" class="stick"/><line x1="700" y1="380" x2="700" y2="124" class="stick"/>
+<path d="M455 120 Q610 70 765 120 L759 140 Q610 90 461 140 Z" class="canopy"/>
+<rect x="526" y="324" width="168" height="10" rx="2" class="lid"/>
+<rect x="530" y="334" width="160" height="86" class="box"/>
+<rect x="566" y="314" width="40" height="10" rx="2" class="bb"/>
+<rect x="614" y="314" width="44" height="10" rx="2" class="board"/>
+<rect x="506" y="340" width="20" height="26" rx="3" class="servo"/>
+<rect x="694" y="340" width="20" height="26" rx="3" class="servo"/>
+<line x1="502" y1="350" x2="502" y2="331" class="arm"/><circle cx="502" cy="350" r="3" class="horn"/>
+<line x1="718" y1="350" x2="718" y2="331" class="arm"/><circle cx="718" cy="350" r="3" class="horn"/>
+<line x1="463" y1="138" x2="502" y2="331" class="brake"/>
+<line x1="757" y1="138" x2="718" y2="331" class="brake"/>
+<line x1="430" y1="420" x2="790" y2="420" class="ground"/>
+<text x="474" y="250" class="lab end">left brake</text><text x="474" y="264" class="lab end">line</text>
+<text x="748" y="250" class="lab">right brake</text><text x="748" y="264" class="lab">line</text>
+<text x="610" y="160" class="cap mid">canopy taped on the stick tops</text>
+<text x="610" y="306" class="cap mid">NodeMCU + breadboard</text>
+</svg>

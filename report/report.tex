@@ -1,0 +1,897 @@
+% =====================================================================
+%  Path-Length Guidance and Wind Estimation for a Steerable Airdrop
+%  Technical report (full methods, proofs, validation, robustness)
+%
+%  Compile (from this folder):  pdflatex report  (twice)
+%  Every result number is a macro in numbers.tex, copied from the run log
+%  named beside it; figures are in ../figures and named in their captions.
+% =====================================================================
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{xcolor}
+\usepackage{fancyhdr}
+\PassOptionsToPackage{hyphens}{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{cleveref}
+\usepackage{times}
+\usepackage{float}
+\Urlmuskip=0mu plus 1mu\relax
+
+\captionsetup{font=small,labelfont=bf,skip=6pt}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+\definecolor{accent}{HTML}{3A5BA0}
+\emergencystretch=2.5em
+\hbadness=10000
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\theoremstyle{remark}
+\newtheorem*{remark}{Remark}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[C]{\footnotesize\textsc{Path-Length Guidance and Wind Estimation for a Steerable Airdrop}}
+\fancyfoot[L]{\footnotesize\textsc{Technical report $\cdot$ Atomic Energy Central School, Mysuru}}
+\fancyfoot[R]{\footnotesize\thepage}
+\renewcommand{\headrule}{\color{accent}\hrule height 0.4pt}
+\setlength{\headheight}{14pt}
+
+\input{numbers}
+
+\newcommand{\sinc}{\operatorname{sinc}}
+
+\begin{document}
+
+\begin{center}
+{\LARGE\bfseries Path-Length Guidance and Wind Estimation\\[4pt] for a Steerable Airdrop\par}
+\vspace{6pt}
+{\large Analysis, validation, and a robustness study\par}
+\vspace{10pt}
+Amulya D \quad$\cdot$\quad Atomic Energy Central School, Mysuru\\[2pt]
+{\small Technical report accompanying the synopsis \emph{Trajectory Optimisation for a
+Steerable Airdrop in Unknown Wind}}\\[1pt]
+{\small November 2026}\\[2pt]
+{\small Code, data and interactive model: \url{https://github.com/1101-hub/guided-airdrop}}
+\end{center}
+
+\begin{abstract}
+\noindent A ram-air parafoil with GNSS, a magnetometer and a rate gyro, but no wind sensor,
+must land a package on a ground target in unknown wind. We reduce the problem to a fixed
+path budget in the air-mass frame and study a path-length guidance law, $\cos\alpha = d/s$,
+which flies at angle $\alpha$ to the target so that the distance $d$ uses exactly the
+remaining path $s$. We prove that the law holds $d/s$ constant along a logarithmic spiral,
+and that its turn-rate-limited realisation drifts by $\mathrm{d}r/\mathrm{d}\ln s =
+\sinc\alpha-\cos\alpha$ into a holding orbit that cannot reach the target; an out-and-back
+leg with a straight final approach removes the orbit. Wind, airspeed and compass bias are
+estimated by an extended Kalman filter, for which we derive closed-form Cram\'er--Rao bounds
+under three sensor assumptions. On $150$ randomised drops not used for tuning, the median
+miss is \NekfMed~m (95\% CI \NekfLo--\NekfHi), against \NmpcMed~m for model-predictive
+control, \NloiterMed~m for a conventional loiter-exit pattern, and \NoracleMed~m for an
+oracle given the true wind and heading. Validation against that oracle exposed four defects
+and one structural weakness in an earlier version, documented here with their regression tests. Finally, the results
+are shown to rest on the kinematic assumption of instantaneous turns: a first-order turn lag
+of $1$~s raises the median miss to \NlagOneMed~m. We therefore make the law plan from the
+state predicted one lag ahead, from the measured turn rate of the flight path. With no tuned
+parameter, this keeps the median to \NpredOne~m and the 90th percentile to \NPredOneP~m at a
+$1$~s lag, where MPC reaches \NlagMpcOne~m and \NMpcOneP~m; drop by drop it lands closer than
+MPC in \NpVsMpcOneN\ of $150$. On a six-degree-of-freedom airframe with published
+coefficients, which skids in turns so that its path lags its yaw by \NpathLag~s, it improves
+the median miss from \NsixEkfMed~m to \NsixPredMed~m; there the wind estimator, which assumes
+the canopy flies where it points, limits accuracy. A merged algorithm closes most of that
+gap: a wind filter that learns the canopy's sideslip per unit turn rate in flight, a
+two-model bank that switches on an Ornstein--Uhlenbeck gust forecast when the air is gusty,
+the predictive law and the out-and-back law. On the 6-DOF airframe it lands closer than the
+published law in \NmgSixStOnePmeN\ of $150$ drops, with a median of \NmgSixStOneMgMed~m
+(\NmgSixGuOneMgMed~m in gusts), and on the kinematic model it costs nothing in steady wind.
+\end{abstract}
+
+% =====================================================================
+\section{Introduction}
+
+Relief supplies dropped by air land where the wind takes them. A parafoil glides, so its
+landing point can be steered; the difficulty is that the wind, which displaces the landing
+point by the wind speed times the time aloft, is unknown and is not measured on small
+vehicles. This report asks three questions about a parafoil carrying only GNSS, a
+magnetometer and a rate gyro: how should it spend its height, how well can it learn the
+wind, and how much of the resulting accuracy survives contact with realistic flight
+dynamics?
+
+\paragraph{Contributions.}
+\begin{enumerate}\itemsep2pt
+\item A proof that the path-length law $\cos\alpha=d/s$ conserves $d/s$, and an analysis of
+its turn-rate-limited realisation, which drifts into a holding orbit (\cref{sec:guidance}).
+The analysis leads to an out-and-back law with a straight final approach. That structure
+is the established terminal pattern of guided parafoils (\cref{sec:related}); the
+contribution is the analysis explaining why a weave alone fails, not the pattern.
+\item Closed-form Cram\'er--Rao bounds on the wind estimate for a known compass, a biased
+compass, and GNSS alone, and their asymptotics for narrow sweeps (\cref{sec:estimation}).
+\item A Monte Carlo evaluation on held-out conditions with paired comparisons against MPC,
+a loiter-exit baseline and an information ceiling (\cref{sec:results}).
+\item A robustness study of the kinematic assumptions, using a turn-lag sweep and a
+six-degree-of-freedom (6-DOF) airframe with published coefficients, and a \emph{predictive}
+form of the law that plans one turn lag ahead and needs only the measured lag
+(\cref{sec:predict,sec:robust}). Prediction through a delay is the Smith predictor
+(Smith, 1957); applying it to the path-budget law is, as far as a limited search found,
+new for parafoil guidance.
+\item A skid-aware wind filter whose state includes the canopy's sideslip per unit turn
+rate, learned in flight, and a merged algorithm that combines it with a multiple-model gust
+forecast, the predictive law and the out-and-back law (\cref{sec:merged}). As far as a search
+found, published parafoil wind filters treat sideslip as small; the filter state is new, its
+ingredients (the extended Kalman filter, shaping filters, Magill's bank) are not.
+\item A record of the defects found by validation and how each was found
+(\cref{sec:validation}).
+\end{enumerate}
+
+% =====================================================================
+\section{Related work}\label{sec:related}
+
+\paragraph{Guided parafoils.} Autonomous parafoils are fielded technology. The Naval
+Postgraduate School \emph{Snowflake} is a $2.4$~kg research system;
+Slegers and Yakimenko (2009) develop a 6-DOF model of it, reduce it for model-predictive control,
+and fly a terminal pattern of loiter, downwind leg, $180^\circ$ turn and into-wind final
+approach. Rademacher et al. (2009) plan in-flight trajectories by Dubins synthesis with
+altitude as the independent variable, which converts a free-final-time problem into a
+fixed-time one, and define an \emph{altitude margin} measuring spare manoeuvring energy;
+the fixed path budget of \cref{sec:airframe} is the same reduction. Patents on fielded
+systems describe the same downwind--base--final logic (U.S.\ Patents 8,437,891; 8,489,256;
+9,508,265). Yakimenko (2015) surveys the field. The open-source ParaDrone plans Dubins
+paths on microcontroller hardware (Daniel, n.d.).
+
+\paragraph{Wind from ground velocity.} Fitting a circle to the ground velocity of a turning
+aircraft gives the wind as the circle's centre; Hollister et al. (1989) applied it to
+air-traffic-control radar tracks. The same principle underlies glider-pilot wind
+estimation. The circle-fit filter of \cref{sec:circle} is this method in recursive form.
+
+\paragraph{Apparent mass and dynamics.} Parafoil canopies accelerate a mass of air
+comparable to their own; Lissaman and Brown (1993) give the standard approximation, used in the
+6-DOF model of \cref{sec:sixdof}.
+
+\paragraph{Sideslip and adaptive estimation.} Parafoil glide-slope and wind estimation work
+treats the sideslip angle as small (Ward \& Costello, 2013), so that the canopy's heading is
+its direction of travel through the air. Gauss--Markov gust states appended to a Kalman
+filter are the standard shaping-filter construction (Gelb, 1974), and running a bank of
+filters weighted by the likelihood of their innovations is Magill's (1965) adaptive
+estimator.
+
+\paragraph{What is not claimed.} The out-and-back pattern, Dubins-based energy management
+and circle-fit wind estimation are prior art. What this report adds is the analysis of the
+weave law, the bounds, the evaluation protocol, the robustness study and the skid-aware
+filter.
+
+% =====================================================================
+\section{Models}\label{sec:models}
+
+\subsection{Kinematic glide model}\label{sec:kin}
+In steady glide with lift balancing weight, airspeed is
+$v=\sqrt{2mg/(\rho S C_L)}$, depending on mass and canopy area only through the wing loading
+$m/S$. The glide ratio is $E=C_L/C_D$; horizontal speed and sink are
+$v_h=v\cos\gamma$, $v_z=v\sin\gamma$ with $\tan\gamma=1/E$. A coordinated turn at bank
+$\phi$ has radius $R=v_h^2/(g\tan\phi)$. With $C_L=0.80$, $C_D=0.27$, $\phi=20^\circ$ and
+$m/S=1.2$~kg\,m$^{-2}$: $v_h=4.52$~m\,s$^{-1}$, $v_z=1.53$~m\,s$^{-1}$, $E=2.96$,
+$R=5.72$~m. The kinematic model holds $v_h$ and $v_z$ constant and treats a commanded turn
+as an immediate change of heading rate to $\pm v_h/R$.
+
+\subsection{Wind}
+Steady trials use a uniform wind of speed $W\sim U(0,3.2)$~m\,s$^{-1}$ from a uniform
+direction. Gusty trials add a $1/7$ power-law shear and Ornstein--Uhlenbeck gusts of
+standard deviation $0.25W+0.15$~m\,s$^{-1}$ (\texttt{windfield.py}).
+
+\subsection{Sensors}
+GNSS gives position, altitude and ground velocity; velocity carries white noise of
+$0.25$~m\,s$^{-1}$ per axis, position and altitude are exact (a limitation,
+\cref{sec:discussion}). The magnetometer has a fixed bias $b\sim U(-12^\circ,12^\circ)$ and
+white noise of $3^\circ$ per sample. A rate gyro with noise $0.5^\circ$\,s$^{-1}$ is fused with
+the magnetometer by a complementary filter of time constant $1$~s: the gyro propagates the
+heading between samples and the compass corrects it slowly, as in an attitude-heading
+reference. \Cref{sec:validation} shows why the fusion matters.
+
+\subsection{Six-degree-of-freedom airframe}\label{sec:sixdof}
+For the robustness study the canopy and payload are a single rigid body following
+Slegers and Yakimenko (2009), Eqs.~(12)--(27): $12$ states (position, Euler angles, body velocity,
+body rates); weight; aerodynamic forces and moments in standard derivatives; and canopy
+apparent mass and inertia after Lissaman and Brown (1993), giving a constant $6\times6$ mass
+matrix in the body frame. Parameters are the paper's published Snowflake values
+(Appendix~\ref{app:sixdof}). Two choices are ours. The paper prints the inertias in
+slug\,m$^2$; only slug\,ft$^2$ is consistent with a $2.4$~kg vehicle of $1.1$~m line length,
+so slug\,ft$^2$ is used. One sign in the wind term of the moment equation (27) is taken
+from the derivation rather than as printed: the moment about the mass centre of the
+force term $-\mathbf{I}_{am}(\boldsymbol{\omega}\times\mathbf{W})$ in Eq.~(26) is
+$-\mathbf{r}\times\mathbf{I}_{am}(\boldsymbol{\omega}\times\mathbf{W})$, while Eq.~(27) prints
+it with a plus. The choice matters: after a $20$~s full-brake turn in $3$~m\,s$^{-1}$ wind
+the two landing points differ by \NwindSign~m (\texttt{sixdof.py sign}). At full size the model trims at \NtrimFull~m\,s$^{-1}$, against the paper's
+stated $7.32$~m\,s$^{-1}$.
+
+To match the design loading the airframe is Froude-scaled (lengths $\times\lambda$, masses
+$\times\lambda^3$, inertias $\times\lambda^5$, coefficients unchanged) with
+$\lambda=\Nscale$. Guidance parameters are then \emph{identified} as a test team would
+measure them: $v_h=\NsixVh$~m\,s$^{-1}$ and $v_z=\NsixVz$~m\,s$^{-1}$ from straight glide, and
+$R=\NsixR$~m from the steady turn rate at full brake.
+
+% =====================================================================
+\section{Guidance}\label{sec:guidance}
+
+\subsection{The air-frame reduction}\label{sec:airframe}
+\begin{lemma}\label{lem:airframe}
+Let the sink rate be constant and the wind $\mathbf{w}$ uniform and steady. From height
+$z$ the vehicle lands after $t=z/v_z$ whatever it does, having flown a path of length
+$s=v_h t$ through the air, and lands at $\mathbf{x}+\mathbf{a}+\mathbf{w}t$, where
+$\mathbf{a}$ is its displacement through the air.
+\end{lemma}
+\begin{proof}
+$\dot z=-v_z$ fixes $t$. Ground velocity is air velocity plus $\mathbf{w}$; integrating over
+$[0,t]$ gives $\mathbf{a}+\mathbf{w}t$, and $|\dot{\mathbf{a}}|=v_h$ gives the path length.
+\end{proof}
+The guidance therefore aims at the \emph{air-frame target} $\mathbf{x}_T-\mathbf{w}t$ with a
+path of length exactly $s$: a planning problem in still air with a fixed path budget, as
+in Rademacher et al. (2009). Arriving with path to spare is as much a miss as arriving short.
+
+\subsection{The path-length law and its conservation}
+Let $d$ be the distance to the air-frame target. Flying at angle $\alpha$ to the bearing
+closes $d$ at $v_h\cos\alpha$ while $s$ shrinks at $v_h$.
+\begin{theorem}\label{thm:conserve}
+Under the law $\cos\alpha=d/s$, the ratio $r=d/s$ is constant. In polar coordinates about
+the target the track is the logarithmic spiral $d=d_0e^{-\varphi\cot\alpha}$, and it reaches
+the target exactly when $s$ reaches zero.
+\end{theorem}
+\begin{proof}
+$\dot r=(\dot d\,s-d\,\dot s)/s^2=v_h(d-s\cos\alpha)/s^2=0$. A constant angle between
+velocity and the radius vector defines the logarithmic spiral with
+$\mathrm{d}\ln d/\mathrm{d}\varphi=-\cot\alpha$. Since $d=rs$, $d\to0$ as $s\to0$.
+\end{proof}
+The law is exact but has no length scale, while the vehicle has one: its turn radius.
+
+\subsection{Turn-rate-limited realisation}
+A vehicle that can only turn at the rate $v_h/R$ realises the law by sweeping between
+$\pm\alpha$ about the bearing.
+\begin{proposition}\label{prop:drift}
+If heading sweeps uniformly over $[-\alpha,\alpha]$, the mean closing speed is
+$v_h\sinc\alpha$, $\sinc\alpha=\sin\alpha/\alpha$, and
+\begin{equation}\label{eq:drift}
+\frac{\mathrm{d}r}{\mathrm{d}\ln s}=\sinc\alpha-\cos\alpha>0
+\quad(0<\alpha<\pi).
+\end{equation}
+\end{proposition}
+\begin{proof}
+The mean of $\cos\theta$ over $[-\alpha,\alpha]$ is $\sinc\alpha$. Then
+$\dot r=v_h(r-\sinc\alpha)/s$ and $\mathrm{d}\ln s/\mathrm{d}t=-v_h/s$; dividing gives
+\cref{eq:drift} with $r=\cos\alpha$. Since $\sin\alpha>\alpha\cos\alpha$ on $(0,\pi)$, the
+right side is positive.
+\end{proof}
+As $s$ decreases, $r$ therefore falls: the sweep closes faster than the law intends, and
+$\alpha$ grows. Integrating \cref{eq:drift} predicts the simulated $r$ to within \NdriftErr\
+(\texttt{spiral.py}). In the original controller $r$ fell until a holding orbit of radius
+$R$ about the target took over, and the orbit ends a turn radius from the target, not on
+it.
+
+\subsection{The out-and-back law}
+Three rules replace the orbit.
+\begin{enumerate}\itemsep2pt
+\item \textbf{Out.} When $r<2/\pi$ the vehicle flies directly away from the target, so
+$d$ grows while $s$ shrinks and $r$ rises as fast as possible. The threshold is
+$\sinc(\pi/2)$: below it even the widest sweep that never points away from the target
+closes too fast.
+\item \textbf{Gate.} $r$ is measured to a gate $gR$ short of the target,
+$r=(d_\text{eff}-gR)/(s-gR)$, with $g=3$, so the final $3R$ are flown straight. $d_\text{eff}$
+is the Dubins length to the target on the bearing, which charges the alignment turn to the
+budget.
+\item \textbf{Hold.} While the filter's wind uncertainty exceeds $\sigma_\text{hold}=0.2$~m\,s$^{-1}$,
+the out-leg waits and the vehicle circles. A straight leg cannot distinguish a tailwind from
+a fast airspeed (\cref{sec:estimation}); an out-leg begun on an unconverged estimate keeps
+it unconverged. Adopted on the tuning set for its effect on the gusty tail; on the
+held-out drops it has no measurable effect (\cref{sec:results}).
+\end{enumerate}
+$g$, the threshold and $\sigma_\text{hold}$ were chosen on a separate set of drops
+(Appendix~\ref{app:tuning}). The basin is flat: every gate between $2R$ and $4R$ with
+threshold between $2/\pi$ and $0.85$ is within $0.1$~m of the best in steady wind.
+
+\subsection{Planning through a turn lag}\label{sec:predict}
+A real canopy follows a turn command with a lag: if the turn rate obeys a first-order lag of
+time constant $\tau$, a command issued now only shapes the path about $\tau$ from now. The
+laws above decide from the current state and so act late at every reversal. The
+\emph{predictive} form decides instead from the state predicted $\tau$ ahead, assuming no new
+command: the turn rate relaxes from its current value $\dot\psi_0$ toward the last command
+$u\,v_h/R$,
+\begin{equation}
+\dot\psi(t)=u\,\frac{v_h}{R}+\Bigl(\dot\psi_0-u\,\frac{v_h}{R}\Bigr)e^{-t/\tau},
+\end{equation}
+and position, height and the air-frame target are advanced by the same $\tau$, including the
+wind drift (\texttt{guidance.predict\_state}). This is a Smith predictor (Smith, 1957). Its only
+input is $\tau$, measured by one step test of the canopy. The rate $\dot\psi_0$ is that of the
+\emph{flight path}, from GNSS velocity minus the wind estimate: on a skidding airframe the yaw
+turns early and would mislead the prediction. That choice was made on seed set 0, where the
+two rates are equal on the kinematic model and only the path rate works on the 6-DOF
+airframe. A cruder alternative, enlarging $R$ to $R+\kappa v_h\tau$ with $\kappa$ tuned,
+is reported for comparison. In robotics, continuous-curvature path planning absorbs a limited
+steering rate into the path family (Fraichard \& Scheuer, 2004); the predictor leaves the
+path family unchanged and moves the decision point.
+
+\subsection{Baselines}
+\textbf{MPC} re-optimises the remaining turn-rate sequence every second, minimising the
+predicted terminal miss by L-BFGS-B with an adjoint gradient, using the filter's wind.
+\textbf{Loiter-exit} circles while the Dubins route to an into-wind final approach is
+shorter than the budget and rolls out when they match: the textbook pattern.
+\textbf{Optimal} solves the open-loop problem with the true wind, as a reachability check.
+
+% =====================================================================
+\section{Wind estimation}\label{sec:estimation}
+
+\subsection{Extended Kalman filter}
+The state is $\mathbf{x}=(w_x,w_y,v_a,b)$: wind, airspeed and compass bias. Each GNSS
+velocity reading is modelled as $\mathbf{v}=v_a(\cos(\theta_m+b),\sin(\theta_m+b))+\mathbf{w}$,
+with $\theta_m$ the measured heading; the dependence on $b$ makes the filter nonlinear. The
+state is constant with small process noise. Three safeguards came from validation
+(\cref{sec:validation}): the wind is initialised from the first reading,
+$\mathbf{w}_0=\mathbf{v}_0-v_{a0}\mathbf{u}(\theta_{m,0})$, with $1.5$~m\,s$^{-1}$ uncertainty;
+the airspeed is held within $0.6$--$1.6$ times its design value; and $|b|\le45^\circ$, because
+on a straight leg a solution with $b$ reversed fits equally well. Before the first-fix
+initialisation, gusty trials occasionally locked onto that solution and landed
+$100$--$200$~m away; since it, the guard changes no drop (\texttt{spiral.py}) and is kept as
+a safeguard.
+
+\subsection{How well can the wind be known?}
+Write each reading as $\mathbf{v}_k=\mathbf{w}+V\mathbf{u}_k+\boldsymbol{\epsilon}_k$, with
+$\mathbf{u}_k$ the unit heading vector and noise $\sigma$ per axis. Let
+$\mathbf{m}=\overline{\mathbf{u}_k}$, of length $\rho$, and
+$\mathbf{C}=\overline{\mathbf{u}_k\mathbf{u}_k^\top}-\mathbf{m}\mathbf{m}^\top$.
+$\rho=1$ on a straight line and $0$ on a full circle.
+\begin{theorem}\label{thm:crb}
+For $N$ readings, any unbiased wind estimate has covariance at least
+\begin{align*}
+\text{compass (heading known):}\quad & \tfrac{\sigma^2}{N}\,(\mathbf{I}-\mathbf{m}\mathbf{m}^\top)^{-1},\\
+\text{biased compass (unknown }b\text{):}\quad & \tfrac{\sigma^2}{N(1-\rho^2)}\,\mathbf{I},\\
+\text{GNSS only (every heading unknown):}\quad & \tfrac{\sigma^2}{N}\,\mathbf{C}^{-1}.
+\end{align*}
+\end{theorem}
+\begin{proof}[Proof sketch]
+The Fisher information is $\sigma^{-2}\sum_k\mathbf{J}_k^\top\mathbf{J}_k$ with $\mathbf{J}_k$
+the Jacobian of the reading in the unknowns; the wind block of its inverse is the inverse
+Schur complement after eliminating the nuisance parameters. With $\mathbf{J}_k=[\mathbf{I}\
+\mathbf{u}_k]$ this gives the first case. The bias adds a column
+$V\mathbf{u}_k^\perp$ and the term $-\mathbf{m}^\perp\mathbf{m}^{\perp\top}$; because
+$\mathbf{m}\mathbf{m}^\top+\mathbf{m}^\perp\mathbf{m}^{\perp\top}=\rho^2\mathbf{I}$ the second
+case follows. With every heading unknown, each reading's component along
+$\mathbf{u}_k^\perp$ is spent on its own heading, leaving $[\mathbf{u}_k;1]$ per reading;
+eliminating $V$ gives the third. Brute-force numerical inversion agrees to machine
+precision (\texttt{windbound.py}).
+\end{proof}
+On a straight line the along-track bound is infinite in every case: a headwind and a slow
+airspeed are indistinguishable. For a sweep over $\pm\alpha$, $\rho=\sinc\alpha$; for narrow
+sweeps the biased-compass variance grows as $3\sigma^2/(N\alpha^2)$ and the GNSS-only
+along-track variance as $45\sigma^2/(N\alpha^4)$, so discarding the compass costs a factor
+$15/\alpha^2$. The manoeuvre that spends height, the weave, is the manoeuvre that makes the
+wind observable.
+
+\subsection{Compass-free circle fit}\label{sec:circle}
+Squaring the measurement model with the heading eliminated,
+$|\mathbf{v}-\mathbf{w}|^2=v_a^2$ becomes linear in $(w_x,w_y,c)$ with $c=v_a^2-|\mathbf{w}|^2$:
+$|\mathbf{v}|^2=2\mathbf{v}\cdot\mathbf{w}+c$. A linear Kalman filter on these three
+parameters estimates the wind without a compass, and its heading estimate is the direction
+of $\mathbf{v}-\mathbf{w}$, the direction of travel through the air.
+
+% =====================================================================
+\section{Experimental protocol}\label{sec:protocol}
+Each trial draws wind speed $U(0,3.2)$~m\,s$^{-1}$ from a uniform direction, release height
+$U(20,60)$~m and compass bias $U(-12^\circ,12^\circ)$; the target is at $(20,10)$~m from release.
+The same draws, and the same noise sequences, are flown by every configuration, so
+comparisons are paired. Seed set~0 is used only for tuning (Appendix~\ref{app:tuning}); every
+result reported is on seed set~1, untouched by tuning. Medians carry $95\%$ bootstrap
+percentile intervals from $20{,}000$ resamples; means carry standard errors. Descent is
+integrated at $0.05$~s with touchdown interpolated to zero height; guidance replans every
+step. Configurations: \emph{no-estimate} (still air assumed), \emph{original weave} (EKF),
+\emph{EKF} (out-and-back law), \emph{true wind, biased compass}, \emph{oracle} (true wind,
+unbiased compass), \emph{MPC} (EKF), \emph{loiter-exit} (EKF).
+
+% =====================================================================
+\section{Results}\label{sec:results}
+
+\begin{table}[t]
+\centering
+\caption{Miss distance by configuration over $N=150$ drops not used for tuning (seed set
+1), steady wind. Rows share conditions and noise. \texttt{montecarlo.py 150 1}.}
+\label{tab:results}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Configuration & Median (m) & Mean (m) & 90th pct (m) & $\le5$~m \\
+\midrule
+No-estimate               & \NnoneMed\ (\NnoneLo--\NnoneHi) & \NnoneMean & \NnoneP & \NnoneFive\% \\
+Original weave, EKF       & \NweaveMed\ (\NweaveLo--\NweaveHi) & \NweaveMean & \NweaveP & \NweaveFive\% \\
+Loiter-exit, EKF          & \NloiterMed\ (\NloiterLo--\NloiterHi) & \NloiterMean & \NloiterP & \NloiterFive\% \\
+MPC, EKF                  & \NmpcMed\ (\NmpcLo--\NmpcHi) & \NmpcMean & \NmpcP & \NmpcFive\% \\
+\textbf{Out-and-back, EKF}& \textbf{\NekfMed}\ (\NekfLo--\NekfHi) & \NekfMean & \NekfP & \NekfFive\% \\
+True wind, biased compass & \NtrueMed\ (\NtrueLo--\NtrueHi) & \NtrueMean & \NtrueP & \NtrueFive\% \\
+Oracle                    & \NoracleMed\ (\NoracleLo--\NoracleHi) & \NoracleMean & \NoracleP & \NoracleFive\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Steady wind.} \Cref{fig:tracks} shows eight descents and \cref{tab:results} all
+$150$ held-out drops. Paired drop by
+drop, the out-and-back law lands closer than the original weave in \NpWeaveN\ of $150$
+(median reduction \NpWeaveMed~m, CI \NpWeaveLo--\NpWeaveHi), closer than loiter-exit in
+\NpLoiterN\ (\NpLoiterMed~m, \NpLoiterLo--\NpLoiterHi), and is not separated from MPC
+(closer in \NpMpcN; \NpMpcMed~m, \NpMpcLo--\NpMpcHi). Estimating the wind rather than being
+given it costs \NpOracleMed~m (\NpOracleLo--\NpOracleHi); the filter recovers the wind to a
+median \NwindErr~m\,s$^{-1}$. The \emph{true wind, biased compass} row lands further than the
+EKF because the filter also learns the compass bias, which that row never corrects: knowing
+the heading is worth as much as knowing the wind. Loiter-exit has a heavy tail (90th
+percentile \NloiterP~m) in light wind: every one of its misses beyond $5$~m had
+$W<\NloiterTailW$~m\,s$^{-1}$, and below $0.5$~m\,s$^{-1}$ its median is \NloiterCalmMed~m. Its
+exit decision is all-or-nothing: rolling out of the circle a little early or late leaves
+no room to correct.
+
+\paragraph{The hold rule.} Removing the hold changes nothing measurable: paired median
+difference \NpHoldMed~m (\NpHoldLo--\NpHoldHi) in steady wind and \NgpHoldMed~m
+(\NgpHoldLo--\NgpHoldHi) with gusts. The tail benefit seen on the tuning set did not
+reproduce; the filter initialisation of \cref{sec:validation} had already removed most of
+what it guarded against. Its cost falls on low releases: the two largest steady misses,
+\NholdWorst~m and \NholdSecond~m, are releases from \NholdWorstH\ and \NholdSecondH~m, where circling spends path
+the out-leg needed. The hold stays in the reported system because it was fixed before the
+held-out drops were flown; a hold scaled to the available budget is left for a fresh test.
+
+\paragraph{Gusty wind.} With shear and gusts (\texttt{montecarlo.py 150 1 gusty}) the medians
+are \NgEkfMed~m (out-and-back, EKF), \NgMpcMed~m (MPC), \NgWeaveMed~m (original weave) and
+\NgLoiterMed~m (loiter-exit); the 90th percentiles are \NgEkfP, \NgMpcP, \NgWeaveP\ and
+\NgLoiterP~m. Out-and-back lands closer than MPC in \NgpMpcN\ of $150$ (\NgpMpcMed~m,
+\NgpMpcLo--\NgpMpcHi). The \emph{oracle} knows only the reference wind, not the gusts, so here
+it is not a ceiling: the filter, which tracks the local wind, lands closer.
+
+\begin{figure}[t]
+\centering
+\begin{subfigure}[t]{0.47\textwidth}
+  \centering\includegraphics[width=\textwidth]{../figures/fig1a_no_estimate.png}
+  \caption{No estimate.}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.47\textwidth}
+  \centering\includegraphics[width=\textwidth]{../figures/fig1b_ekf_estimate.png}
+  \caption{EKF.}
+\end{subfigure}
+\caption{Ground tracks of eight descents flown under identical conditions in each panel
+(\texttt{tracks.py}); release at the origin, target marked by the cross. Median miss
+\NtracksNone~m without an estimate, \NtracksEkf~m with the EKF: without one, the
+out-and-back legs meet the wind unaccounted for.}
+\label{fig:tracks}
+\end{figure}
+
+\paragraph{Scaling with turn radius.} Across wing loadings $0.4$--$2.4$~kg\,m$^{-2}$ with
+wind at $45$--$75\%$ of airspeed, the median miss is \NcollapseK\ turn radii
+(\texttt{collapse.py}). Measured in turn radii the misses across loadings agree within a
+factor \NcollapseSpreadR; in metres, within \NcollapseSpreadM. Fitting miss $\propto R^p$ gives
+$p=\NcollapseP$, not $1$: below about $0.15$~m a floor set by the sensors takes over. Since
+$R\propto m/S$ and penetrating wind $W$ requires $m/S\propto W^2$, the error of a vehicle loaded
+for wind $W$ grows roughly as $W^2$ above that floor, at about $0.07R$ (\texttt{collapse.py}
+tabulates it). \Cref{fig:design} maps the median miss over loading and wind; along the design
+line it rises from \NdesignLight~m in light wind to \NdesignFour~m at $4$~m\,s$^{-1}$.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.78\textwidth]{../figures/design_chart.png}
+\caption{Median miss distance over wing loading and wind speed, EKF configuration,
+release at $30$~m (\texttt{design.py}). Above the solid line airspeed does not exceed wind
+and no guided descent is possible; the dashed line is the lightest loading whose airspeed
+exceeds the wind by $35\%$.}
+\label{fig:design}
+\end{figure}
+
+% =====================================================================
+\section{Robustness to the kinematic assumptions}\label{sec:robust}
+
+The kinematic model turns instantly. Two experiments relax that (\texttt{robust.py}, seed
+set 1, EKF).
+
+\paragraph{Turn lag.} A first-order lag $\tau$ on the turn rate (\cref{fig:robust}). The
+median miss of the out-and-back law rises from \NlagZeroMed~m at $\tau=0$ to \NlagHalfMed~m
+at $0.5$~s and \NlagOneMed~m at $1$~s. The cause is the turnaround: the law reverses at the
+last moment the budget allows, and a lagging turn keeps carrying the vehicle away, so it
+comes round with more distance than path. The guidance learns what a turn costs only
+through $R$; enlarging it to $R+\kappa v_h\tau$, half the distance flown during the lag with
+$\kappa=0.5$ chosen on seed set 0, charges the lag to the budget. The median then stays at
+\NlagAwareHalfMed~m at $0.5$~s and \NlagAwareOneMed~m at $1$~s. MPC, whose internal model also
+turns instantly, degrades less than the plain law (\NlagMpcHalf~m and \NlagMpcOne~m) but more
+than the lag-aware one; loiter-exit degrades most (\NlagLoiterHalf~m and \NlagLoiterOne~m).
+
+\paragraph{The predictive law.} Planning from the state one lag ahead (\cref{sec:predict})
+gives medians of \NpredQuarter, \NpredHalf, \NpredOne\ and \NpredOneHalf~m at lags of $0.25$,
+$0.5$, $1$ and $1.5$~s, with no tuned parameter. Its medians match the tuned radius, but its
+tail does not: at $1$~s its 90th percentile is \NPredOneP~m against \NAwareOneP~m for the tuned
+radius and \NMpcOneP~m for MPC (\cref{fig:robust}, right). Drop by drop at $1$~s it lands closer
+than MPC in \NpVsMpcOneN\ of $150$ (median \NpVsMpcOneMed~m, CI \NpVsMpcOneLo--\NpVsMpcOneHi)
+and at $1.5$~s in \NpVsMpcOneHalfN\ (\NpVsMpcOneHalfMed~m, \NpVsMpcOneHalfLo--\NpVsMpcOneHalfHi).
+Against the tuned radius the paired median gain is small (\NpVsAwareOneMed~m at $1$~s,
+\NpVsAwareOneLo--\NpVsAwareOneHi); the gain is in the tail and in needing nothing tuned. With
+$\tau$ mis-measured by $\pm30\%$ on seed set 0 it still beat the plain law at every lag
+tested. MPC could be given the lag in its model too; that comparison is not made here.
+
+\paragraph{6-DOF airframe.} With the published Snowflake coefficients the airframe turns
+largely by skidding: at full brake it banks \NsixBank$^\circ$ with \NsixBeta$^\circ$ of
+sideslip and sinks \NsixTurnSink~m\,s$^{-1}$ against \NsixVz\ in straight glide. Its yaw
+answers a brake step in \NyawLag~s, its flight path in \NpathLag~s. With guidance and filter
+unchanged and parameters identified as above, the median miss is \NsixEkfMed~m (oracle:
+\NsixOracleMed~m). With the lag-aware radius for the measured path lag ($R=\NsixLagR$~m) the
+oracle misses by \NsixOracleLagMed~m and the EKF by \NsixLagMed~m (circle fit:
+\NsixCircleLagMed~m); loiter-exit gives \NsixLoiterMed~m. The predictive law, with $\tau$ the
+measured path lag, gives \NsixPredMed~m with the EKF and \NsixOraclePredMed~m given the true
+wind: better than the identified radius, not separated from the tuned one. Two gaps remain.
+Between the oracle and the estimators, about $5$~m: both filters model air velocity along
+the measured heading, and a $30^\circ$ sideslip breaks that model. Between the best oracle and
+the kinematic results, the remaining dynamics: roll-in, turn sink, a lag that is not
+first-order. The kinematic results therefore hold for an airframe whose path follows its
+commands within a few tenths of a second, or whose lag is known and handled by the
+predictive law; a skidding airframe also needs a sideslip model in the filter
+(\cref{sec:merged}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{../figures/robust.png}
+\caption{Miss distance against turn-rate lag, seed set 1, EKF (\texttt{robust.py}). Left:
+median, with $95\%$ bootstrap bands. Right: 90th percentile. The predictive law plans from the
+state one lag ahead and needs only the measured lag; the lag-aware radius is tuned. Diamonds:
+the 6-DOF airframe at its measured path lag.}
+\label{fig:robust}
+\end{figure}
+
+% =====================================================================
+\section{The merged algorithm}\label{sec:merged}
+
+\Cref{sec:robust} left the 6-DOF airframe with two mismatches. One is in time: the path
+answers a command \NpathLag~s late, which the predictive law handles. The other is in angle:
+at full brake the air meets the canopy \NsixBeta$^\circ$ off its nose, so it does not fly where
+it points, and every filter of \cref{sec:estimation} assumes it does. This section adds the
+missing model, adds a model of gusts that is switched on only when the air needs it, and
+merges them with the predictive law and the out-and-back law into one loop
+(\cref{fig:algo}, \texttt{merged.py}).
+
+\subsection{A skid-aware wind filter}
+Let $\bar r$ be the heading rate low-passed with time constant $\tau_r$. The filter models
+the direction of travel through the air as
+\begin{equation}\label{eq:skid}
+\chi=\theta_m+b+k\,\bar r,
+\end{equation}
+so each reading is $\mathbf{v}=v_a\mathbf{u}(\chi)+\mathbf{w}$, and the skid coefficient $k$
+(seconds) joins the state. Its Jacobian column is $v_a\bar r\,\mathbf{u}^\perp(\chi)$. In a
+steady turn of rate $\omega$ and sideslip $\beta$, $k=\beta/\omega$; the airframe's full-brake
+turn gives \NmgKid~s. In a weave the turn rate never settles, so the learned $k$ is an
+effective value (see below). The guidance steers on $\chi$, not on $\theta_m+b$.
+
+$k$ is observable for the same reason the wind is. On a straight leg $\bar r=0$ and $k$ is
+invisible; in a turn of one rate $k\bar r$ is a constant offset that the bias $b$ can absorb.
+The weave turns both ways, so the offset is $b+k|\bar r|$ in one turn and $b-k|\bar r|$ in the
+next, and their difference is $k$. The manoeuvre that spends height separates $k$ from $b$.
+The rate filter, $\tau_r=0.5$~s, was chosen on seed set 0 (Appendix~\ref{app:tuning}); the theoretically
+motivated choice, the path lag itself, did worse (\NtuneRtLag\ against \NtuneRtFive~m).
+
+\subsection{Gusts: a model bank and an Ornstein--Uhlenbeck forecast}
+The gusts of the wind model are an Ornstein--Uhlenbeck process (Uhlenbeck \& Ornstein, 1930)
+with correlation time $\tau_g$, the first-order Gauss--Markov form of the longitudinal Dryden
+spectrum. A gust $\mathbf g$ seen now is expected to decay, $E[\mathbf g(t+s)\mid\mathbf g(t)]
+=\mathbf g(t)e^{-s/\tau_g}$, so the average wind over the time to go $T=z/v_z$, which is what
+the air-frame reduction needs, is
+\begin{equation}\label{eq:ou}
+\bar{\mathbf w}=\mathbf m+\mathbf g\,\frac{\tau_g}{T}\bigl(1-e^{-T/\tau_g}\bigr),
+\end{equation}
+with $\mathbf m$ the mean wind: a gust is trusted for a few seconds and forgotten after. A
+filter can estimate $\mathbf g$ by appending it to the state as a shaping filter (Gelb, 1974),
+with transition $e^{-\Delta t/\tau_g}$ and process variance $\sigma_g^2(1-e^{-2\Delta t/\tau_g})$.
+On seed set 0 such a filter alone helped in gusts and cost accuracy in steady wind, where it
+reads GNSS noise as gust. The merged algorithm therefore runs two skid-aware filters, one
+with $\sigma_g=0$ (steady air) and one with $\sigma_g=0.8$~m\,s$^{-1}$, and weights them by
+Bayes' rule on their own innovations $\mathbf y_j$ with covariance $\mathbf S_j$,
+\begin{equation}\label{eq:mmae}
+\ell_j\leftarrow\lambda\,\ell_j+\log\mathcal N(\mathbf y_j;\mathbf 0,\mathbf S_j),\qquad
+\mu_j=\frac{e^{\ell_j}}{\sum_i e^{\ell_i}},\qquad \lambda=e^{-\Delta t/5\,\mathrm{s}},
+\end{equation}
+the multiple-model adaptive estimator of Magill (1965) with a five-second memory. Every output
+is the $\mu$-weighted average of the two filters'. The hold rule of \cref{sec:guidance} waits
+on the steady-air filter, whose uncertainty, unlike the gust filter's, can fall below the
+threshold.
+
+\begin{figure}[t]
+\centering
+\fbox{\begin{minipage}{0.95\textwidth}\small
+\textbf{Algorithm 1.} The merged guidance loop, every $\Delta t=0.05$~s.\\[3pt]
+\emph{Given:} $v_h,v_z,R$ from the glide model; path lag $\tau$ from one brake step test;
+$\tau_r=0.5$~s, $\sigma_g=0.8$~m\,s$^{-1}$, $\tau_g=2.5$~s, memory $5$~s.
+\begin{enumerate}\itemsep1pt
+\item \textbf{Sense.} Read GNSS velocity $\mathbf v$ and the gyro-fused heading $\theta_m$;
+update the low-passed turn rate $\bar r$.
+\item \textbf{Estimate.} Update two extended Kalman filters on
+$(\mathbf m,\mathbf g,v_a,b,k)$ with the measurement $\mathbf v=v_a\mathbf u(\theta_m+b+k\bar
+r)+\mathbf m+\mathbf g$: one for steady air ($\sigma_g=0$), one for gusty air.
+\item \textbf{Adapt.} Weight them by the likelihood of their innovations, \cref{eq:mmae}.
+\item \textbf{Forecast.} Planning wind $\bar{\mathbf w}=\sum_j\mu_j\bigl(\mathbf m_j+\mathbf g_j
+\tfrac{\tau_g}{T}(1-e^{-T/\tau_g})\bigr)$, $T=z/v_z$; direction of travel
+$\hat\chi=\theta_m+\sum_j\mu_j(b_j+k_j\bar r)$.
+\item \textbf{Predict.} Advance position, $\hat\chi$, height and the air-frame target by $\tau$
+(\cref{sec:predict}).
+\item \textbf{Plan.} Apply the out-and-back law to the predicted state with $\bar{\mathbf w}$;
+command the turn.
+\end{enumerate}
+\end{minipage}}
+\caption{The merged algorithm. Steps 1--2 answer the skid, 3--4 the gusts, 5 the lag, 6 the
+budget. On the kinematic model $\tau=0$ and step 5 is the identity.}
+\label{fig:algo}
+\end{figure}
+
+\subsection{Results}
+Seed set 0 chose $\tau_r$, $\sigma_g$ and the memory (Appendix~\ref{app:tuning}); $\tau_g$ is
+the wind model's own. Every number below is on seed sets 1 and 2, which are independent
+draws, both untouched by tuning (\cref{tab:merged,fig:merged}). On the 6-DOF airframe the
+published law is the EKF with the predictive law; the oracle has the true wind and compass
+but steers on the nose.
+
+\begin{table}[t]
+\centering\small
+\caption{Median miss (m) and, in brackets, 90th percentile over $N=150$ drops per seed set
+(\texttt{merged.py}). Kinematic rows have no lag; 6-DOF rows use the predictive law with
+the measured path lag. Gusty rows add shear and Ornstein--Uhlenbeck gusts.}
+\label{tab:merged}
+\begin{tabular}{llcccc}
+\toprule
+Model, wind & Seed set & EKF (published) & Skid-aware filter & Merged & Oracle \\
+\midrule
+Kinematic, steady & 1 & \NmgKinStOneEkfMed\ (\NmgKinStOneEkfP) & \NmgKinStOneSkidMed\ (\NmgKinStOneSkidP) & \NmgKinStOneMgMed\ (\NmgKinStOneMgP) & --- \\
+                  & 2 & \NmgKinStTwoEkfMed\ (\NmgKinStTwoEkfP) & \NmgKinStTwoSkidMed\ (\NmgKinStTwoSkidP) & \NmgKinStTwoMgMed\ (\NmgKinStTwoMgP) & --- \\
+Kinematic, gusty  & 1 & \NmgKinGuOneEkfMed\ (\NmgKinGuOneEkfP) & \NmgKinGuOneSkidMed\ (\NmgKinGuOneSkidP) & \NmgKinGuOneMgMed\ (\NmgKinGuOneMgP) & --- \\
+                  & 2 & \NmgKinGuTwoEkfMed\ (\NmgKinGuTwoEkfP) & \NmgKinGuTwoSkidMed\ (\NmgKinGuTwoSkidP) & \NmgKinGuTwoMgMed\ (\NmgKinGuTwoMgP) & --- \\
+6-DOF, steady     & 1 & \NmgSixStOneEkfMed\ (\NmgSixStOneEkfP) & \NmgSixStOneSkidMed\ (\NmgSixStOneSkidP) & \NmgSixStOneMgMed\ (\NmgSixStOneMgP) & \NmgSixStOneOrMed\ (\NmgSixStOneOrP) \\
+                  & 2 & \NmgSixStTwoEkfMed\ (\NmgSixStTwoEkfP) & \NmgSixStTwoSkidMed\ (\NmgSixStTwoSkidP) & \NmgSixStTwoMgMed\ (\NmgSixStTwoMgP) & \NmgSixStTwoOrMed\ (\NmgSixStTwoOrP) \\
+6-DOF, gusty      & 1 & \NmgSixGuOneEkfMed\ (\NmgSixGuOneEkfP) & \NmgSixGuOneSkidMed\ (\NmgSixGuOneSkidP) & \NmgSixGuOneMgMed\ (\NmgSixGuOneMgP) & \NmgSixGuOneOrMed\ (\NmgSixGuOneOrP) \\
+                  & 2 & \NmgSixGuTwoEkfMed\ (\NmgSixGuTwoEkfP) & \NmgSixGuTwoSkidMed\ (\NmgSixGuTwoSkidP) & \NmgSixGuTwoMgMed\ (\NmgSixGuTwoMgP) & \NmgSixGuTwoOrMed\ (\NmgSixGuTwoOrP) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{../figures/merged.png}
+\caption{Seed set 1. Dots: median with $95\%$ bootstrap interval; bars: 90th percentile.
+Left, the kinematic model: the merged algorithm costs nothing in steady wind and trims the
+gusty tail. Right, the 6-DOF airframe: the skid-aware filter roughly halves the median, and
+the gust layer trims the tail further. The oracle knows the wind but not the skid.}
+\label{fig:merged}
+\end{figure}
+
+\paragraph{The skid.} On the 6-DOF airframe at seed set 1 the merged algorithm lands closer
+than the published law in \NmgSixStOnePmeN\ of $150$ drops in steady wind (median reduction
+\NmgSixStOnePmeMed~m, 95\% CI \NmgSixStOnePmeLo--\NmgSixStOnePmeHi) and \NmgSixGuOnePmeN\ in
+gusts (\NmgSixGuOnePmeMed~m, \NmgSixGuOnePmeLo--\NmgSixGuOnePmeHi); seed set 2 agrees
+(\NmgSixStTwoPmeN\ and \NmgSixGuTwoPmeN). Most of that is the skid model: the skid-aware
+filter alone accounts for a median reduction of \NmgSixStOnePseMed~m
+(\NmgSixStOnePseLo--\NmgSixStOnePseHi). The wind error
+at touchdown falls from \NmgSixStOneWerrEkf\ to \NmgSixStOneWerrSkid~m\,s$^{-1}$. On the
+kinematic model, which does not skid, it changes nothing
+(\NmgKinStOnePseMean$\pm$\NmgKinStOnePseSe~m in mean).
+
+The two corrections interact (\cref{tab:ablation}). From the EKF without prediction
+(\NabStEkfNp~m), the predictive law alone reaches \NabStEkf~m and the skid-aware filter alone
+\NabStSkidNp~m, almost no gain; together they reach \NabStSkid~m. Neither half is enough on
+its own. Holding $k$ at its identified value gives \NabStKid~m, worse than learning it, and
+holding it at the reversed value gives \NabStKrev~m, worse than no skid model.
+
+\paragraph{What $k$ is.} Learned in flight, $k$ has median \NmgSixStOneKskid~s
+(interquartile \NmgSixStOneKskidLo\ to \NmgSixStOneKskidHi), larger in magnitude than the
+\NmgSixStOneKid~s identified from the steady turn. Because it multiplies a low-passed rate,
+it is an effective coefficient: on seed set 0 its learned value runs from \NtuneKOne\ to
+\NtuneKEight~s as $\tau_r$ goes from $0.1$ to $0.8$~s, and passes the identified value
+between $\tau_r=0.2$ and $0.3$~s (\NtuneKTwo\ and \NtuneKThree~s). The filter that lands best
+is not the one that reproduces the steady-turn sideslip. One reading, not tested here, is
+that sideslip builds up through the airframe's own dynamics and a slower filter stands in for
+that history. The learned value does rank the airframes as identification does:
+\NmgLightStOneKskid, \NmgSixStOneKskid\ and \NmgHeavyStOneKskid~s at loadings $0.8$, $1.2$
+and $2.0$~kg\,m$^{-2}$, against \NmgLightStOneKid, \NmgSixStOneKid\ and \NmgHeavyStOneKid~s.
+
+\begin{table}[t]
+\centering\small
+\caption{Ablation on the 6-DOF airframe, seed set 1 (\texttt{merged.py ablate}): median miss
+(m), 90th percentile in brackets.}
+\label{tab:ablation}
+\begin{tabular}{lcccc}
+\toprule
+ & \multicolumn{2}{c}{Steady wind} & \multicolumn{2}{c}{Gusty wind} \\
+Estimator & no prediction & predictive & no prediction & predictive \\
+\midrule
+EKF (published) & \NabStEkfNp\ (\NabStEkfNpP) & \NabStEkf\ (\NabStEkfP) & \NabGuEkfNp\ (\NabGuEkfNpP) & \NabGuEkf\ (\NabGuEkfP) \\
+Skid-aware filter & \NabStSkidNp\ (\NabStSkidNpP) & \NabStSkid\ (\NabStSkidP) & \NabGuSkidNp\ (\NabGuSkidNpP) & \NabGuSkid\ (\NabGuSkidP) \\
+Merged & \NabStMgNp\ (\NabStMgNpP) & \NabStMg\ (\NabStMgP) & \NabGuMgNp\ (\NabGuMgNpP) & \NabGuMg\ (\NabGuMgP) \\
+\midrule
+Skid at identified $k$ & --- & \NabStKid\ (\NabStKidP) & --- & \NabGuKid\ (\NabGuKidP) \\
+Skid at reversed $k$ & --- & \NabStKrev\ (\NabStKrevP) & --- & \NabGuKrev\ (\NabGuKrevP) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{The gusts.} The gust layer is what separates the merged algorithm from the
+skid-aware filter. Pooled over seed sets 1 and 2 ($N=\NmgPoolTotal$), it changes nothing in
+steady wind on the kinematic model (\NmgPoolKinStMean$\pm$\NmgPoolKinStSe~m in mean), and in
+gusts lowers the mean miss by \NmgPoolKinGuMean$\pm$\NmgPoolKinGuSe~m on the kinematic model
+and \NmgPoolSixGuMean$\pm$\NmgPoolSixGuSe~m on the 6-DOF airframe. Its median gains
+(\NmgPoolKinGuMed\ and \NmgPoolSixGuMed~m) are not separated from zero: it trims bad drops,
+and the 90th percentile on the 6-DOF airframe falls from \NmgSixGuOneSkidP\ to
+\NmgSixGuOneMgP~m. On seed set 1 alone the gusty gains were within two standard errors
+(\NmgKinGuOnePmsMean$\pm$\NmgKinGuOnePmsSe\ and \NmgSixGuOnePmsMean$\pm$\NmgSixGuOnePmsSe~m);
+seed set 2 was flown afterwards as an independent replication and is reported in full. The
+bank behaves as intended on the kinematic model and differently on the airframe: there the
+gust filter takes the weight in steady wind too (median weight \NmgSixStOneMu), because
+unmodelled turn dynamics look like gusts to it. With the gust state present the learned $k$
+changes again, to \NmgSixStOneKbank~s, because both states absorb turn-correlated residuals.
+
+\paragraph{Other loadings.} Not tuned at either: at $0.8$~kg\,m$^{-2}$ the median falls from
+\NmgLightStOneEkfMed\ to \NmgLightStOneMgMed~m (gusty \NmgLightGuOneEkfMed\ to
+\NmgLightGuOneMgMed), at $2.0$~kg\,m$^{-2}$ from \NmgHeavyStOneEkfMed\ to
+\NmgHeavyStOneMgMed~m (gusty \NmgHeavyGuOneEkfMed\ to \NmgHeavyGuOneMgMed). The heavy canopy,
+with a larger turn radius against the same $20$--$60$~m releases, is not limited by its wind
+estimate: the oracle misses by about as much (\NmgHeavyStOneOrMed~m).
+
+\paragraph{What is and is not shown.} The skid's size comes from published coefficients as
+implemented here, not from flight data; no measured parafoil sideslip was found to check it
+against, and a canopy that banks rather than skids would learn $k\approx0$ at no cost. The
+gust filter's $\tau_g$ equals the simulator's, so its forecast is as good as it can be. The
+6-DOF miss is still $4$--$5$~m against $0.17$~m on the kinematic model. As far as a literature
+search found, published parafoil wind filters treat sideslip as small (e.g.\ Ward \& Costello,
+2013); a filter state for sideslip per unit turn rate, learned in flight, was not found.
+
+% =====================================================================
+\section{Validation and corrections}\label{sec:validation}
+
+Five problems in the version described in the synopsis of 25~November were found by
+checks that compare the system against something it should match. Each now has a
+regression test (\texttt{tests/test\_model.py}).
+
+\begin{enumerate}\itemsep3pt
+\item \textbf{Bias correction applied with the wrong sign.} The filter's $b$ converges to
+minus the compass bias, and the simulator subtracted it, doubling the heading error
+(a $+10^\circ$ bias left $+19^\circ$). Found by printing the residual heading error.
+\item \textbf{Touchdown not interpolated.} The integration stopped one step after
+zero height, adding up to $0.25$~m of ground travel, comparable to the misses.
+\item \textbf{Raw compass samples in the guidance loop.} After (1) and (2), the oracle
+(true wind, unbiased compass) landed further from the target than the EKF, which is
+impossible for a correct system. With a noise-free compass the oracle's median was
+$0.04$~m; with noise it landed $0.4$~m \emph{short} on average. Each noisy sample
+can trigger the weave's side flip early, narrowing the sweeps. Fusing the compass with a
+rate gyro removed the bias (Appendix~\ref{app:tuning}).
+\item \textbf{Filter divergence on early turns.} Starting from zero wind with
+$4$~m\,s$^{-1}$ uncertainty, a hard turn in the first second drove the linearised update
+to a wind of $30$~m\,s$^{-1}$ that the covariance then believed. Initialising from the first
+reading and bounding the airspeed removed it.
+\item \textbf{Out-leg on an unconverged wind.} In gusty trials a vehicle that happened to
+fly straight after release learned a fast airspeed instead of a tailwind, flew $100$~m
+downwind on the out-leg, and could not return. The hold rule was added against it; after
+(4) it made no measurable difference on held-out drops (\cref{sec:results}).
+\end{enumerate}
+Item 3 is the instructive one: every number looked plausible until a configuration that
+should have been the best was not.
+
+% =====================================================================
+\section{Discussion and limitations}\label{sec:discussion}
+The guidance uses exact position and altitude; GNSS altitude errors of a few metres would
+bias the time budget directly. Sink is constant in the kinematic model, and the 6-DOF
+airframe shows a $15\%$ increase in turns that the budget ignores. The 6-DOF coefficients
+produce an unusually skidding turn ($\approx5^\circ$ bank); a vehicle that banks into its
+turns would lag less, so \cref{sec:robust} is a stress test, not a prediction. Froude
+scaling does not preserve Reynolds number. There is no flare, and no hardware validation:
+the model specifies a test configuration ($1$~m$^2$ canopy, $0.5$--$0.8$~kg payload,
+$\ge20$~m release) whose drops can falsify it.
+
+% =====================================================================
+\section{Reproducibility}
+Python $3.10$ with \texttt{numpy}, \texttt{scipy}, \texttt{matplotlib}
+(\texttt{requirements.txt}). In \texttt{model/}: \texttt{tune.py} (tuning record),
+\texttt{montecarlo.py 150 1 [gusty]} (\cref{tab:results}), \texttt{spiral.py},
+\texttt{windbound.py}, \texttt{collapse.py}, \texttt{design.py}, \texttt{tracks.py},
+\texttt{sixdof.py}, \texttt{robust.py}, and \texttt{merged.py} with its \texttt{tune} and
+\texttt{ablate} modes. Each writes a log in \texttt{figures/}. Tests:
+\texttt{python -m unittest discover tests}; the web model is checked against Python by
+\texttt{tests/port}, decision for decision.
+
+% =====================================================================
+\section*{References}
+\small
+\setlength{\parskip}{3pt}
+Daniel, K. (n.d.). \emph{ParaDrone: Autopilot for parachutes}.
+\url{https://hackaday.io/project/176779-paradrone-autopilot-for-parachutes}
+
+Dubins, L. E. (1957). On curves of minimal length with a constraint on average curvature,
+and with prescribed initial and terminal positions and tangents. \emph{American Journal of
+Mathematics, 79}(3), 497--516.
+
+Fraichard, T., \& Scheuer, A. (2004). From Reeds and Shepp's to continuous-curvature paths.
+\emph{IEEE Transactions on Robotics, 20}(6), 1025--1035.
+
+Gelb, A. (Ed.) (1974). \emph{Applied optimal estimation}. MIT Press.
+
+Hollister, W. M., Bradford, E. R., \& Welch, J. D. (1989). Using aircraft radar tracks to
+estimate winds aloft. \emph{The Lincoln Laboratory Journal, 2}(3), 555--565.
+
+Kalman, R. E. (1960). A new approach to linear filtering and prediction problems.
+\emph{Transactions of the ASME---Journal of Basic Engineering, 82}(D), 35--45.
+
+Lissaman, P. B. S., \& Brown, G. J. (1993). \emph{Apparent mass effects on parafoil
+dynamics}. AIAA Paper 93-1236.
+
+Magill, D. T. (1965). Optimal adaptive estimation of sampled stochastic processes.
+\emph{IEEE Transactions on Automatic Control, 10}(4), 434--439.
+
+Rademacher, B. J., Lu, P., Strahan, A. L., \& Cerimele, C. J. (2009). In-flight trajectory
+planning and guidance for autonomous parafoils. \emph{Journal of Guidance, Control, and
+Dynamics, 32}(6), 1697--1712.
+
+Slegers, N. J., \& Yakimenko, O. A. (2009). \emph{Optimal control for terminal guidance of
+autonomous parafoils}. 20th AIAA Aerodynamic Decelerator Systems Technology Conference,
+Seattle, AIAA Paper 2009-2958.
+
+Smith, O. J. M. (1957). Closer control of loops with dead time. \emph{Chemical Engineering
+Progress, 53}(5), 217.
+
+Uhlenbeck, G. E., \& Ornstein, L. S. (1930). On the theory of the Brownian motion.
+\emph{Physical Review, 36}(5), 823--841.
+
+U.S. Patent No. 8,437,891; No. 8,489,256; No. 9,508,265 (parafoil guidance: ground winds,
+turn calculation, wind mitigation).
+
+Ward, M., \& Costello, M. (2013). Adaptive glide slope control for parafoil and payload
+aircraft. \emph{Journal of Guidance, Control, and Dynamics}. doi:10.2514/1.59260.
+
+Yakimenko, O. A. (Ed.) (2015). \emph{Precision aerial delivery systems: Modeling, dynamics,
+and control}. AIAA Progress in Astronautics and Aeronautics, Vol.~248.
+
+\normalsize
+\appendix
+% =====================================================================
+\section{Tuning record (seed set 0)}\label{app:tuning}
+Every tuned quantity was chosen on seed set~0; nothing was adjusted after seed set~1 was
+flown. Two kinds of decision were made. A value already in use was replaced only if a
+candidate lowered the EKF mean miss (steady plus gusty) by more than two paired standard
+errors; \texttt{tune.py} and \texttt{robust.py} print the comparison, and no candidate passed.
+This rule was set after the first sweeps but before any held-out drop was flown. The heading
+filter and the hold were instead adopted because each addresses a failure mode of
+\cref{sec:validation}; their full tuning-set effect is given below.
+
+\begin{table}[H]
+\centering\small
+\caption{Tuned quantities and outcomes (seed set 0, $N=150$; gains are paired, $\pm$ one
+standard error).}
+\begin{tabular}{p{3.0cm}p{11.4cm}}
+\toprule
+Quantity & Outcome \\
+\midrule
+Gate $g$, threshold & flat basin; $3R$ and $2/\pi$ (theory values) within $0.1$~m of the grid
+best \\
+Heading fusion $\tau$ & raw compass: the oracle lands \NtauRawOracle~m short on average;
+fused at $\tau=1$~s: \NtauOneOracle~m; flat for $0.5$--$4$~s \\
+Heading gain & best candidate ($k=8$) gains \NkGain$\pm$\NkSE~m over bang-bang: within
+$2$ SE, bang-bang kept \\
+Hold $\sigma_\text{hold}$ & $0.2$~m\,s$^{-1}$: gusty 90th percentile \NholdOffP\ $\to$
+\NholdOnP~m, mean within noise; not reproduced on seed set~1 (\cref{sec:results}) \\
+Lag-aware $\kappa$ & best candidate ($0.75$) gains \NkappaGain$\pm$\NkappaSE~m over $0.5$: within
+$2$ SE, $0.5$ kept \\
+Skid rate filter $\tau_r$ & new quantity, 6-DOF steady (\texttt{merged.py tune}): median
+\NtuneRtTwo, \NtuneRtFive, \NtuneRtLag, \NtuneRtSlow~m at $0.2$, $0.5$, $1.39$ (the path lag),
+$2$~s, against \NtuneEkf~m for the EKF; $0.5$~s taken \\
+Gust model $\sigma_g$ & kinematic, paired against the skid-aware filter: mean gain in gusts
+\NtuneSigGuLow, \NtuneSigGuSet, \NtuneSigGuHigh~m at $0.3$, $0.8$, $1.2$~m\,s$^{-1}$
+($0.8$: $\pm$\NtuneSigGuSetSe); in steady wind \NtuneSigStSet$\pm$\NtuneSigStSetSe~m at $0.8$ \\
+Bank memory & medians \NtuneMemLo--\NtuneMemHi~m over $2$--$20$~s; $5$~s taken a priori \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{6-DOF parameters}\label{app:sixdof}
+Slegers \& Yakimenko (2009), Appendix, Snowflake, as printed: $m=0.162$~slug,
+$S=11.0$~ft$^2$, $b=4.45$~ft, $c=2.47$~ft, incidence $-12^\circ$;
+$I_{xx},I_{yy},I_{zz},I_{xz}=0.312,0.296,0.039,0.022$ (slug\,ft$^2$, see \cref{sec:sixdof});
+apparent mass $A,B,C=0.008,0.0022,0.029$~slug; apparent inertia $P,Q,R=0.04,0.10,0.0018$;
+$x_{BM}=0.15$~ft, $z_{BM}=-3.64$~ft. $C_{D0}=0.25$, $C_{D\alpha^2}=0.12$, $C_{Y\beta}=-0.23$,
+$C_{L0}=0.091$, $C_{L\alpha}=0.90$, $C_{m0}=0.35$, $C_{m\alpha}=-0.72$, $C_{mq}=-1.49$,
+$C_{l\beta}=-0.036$, $C_{lp}=-0.84$, $C_{lr}=-0.082$, $C_{l\delta_a}=-0.0035$,
+$C_{n\beta}=-0.0015$, $C_{np}=-0.082$, $C_{nr}=-0.27$, $C_{n\delta_a}=0.0115$. The scalar
+implementation in \texttt{sixdof.py} matches a direct matrix implementation to $10^{-14}$.
+
+\end{document}

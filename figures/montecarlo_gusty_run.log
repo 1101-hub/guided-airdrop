@@ -1,0 +1,37 @@
+   25/150  (17s)
+   50/150  (33s)
+   75/150  (45s)
+  100/150  (61s)
+  125/150  (75s)
+  150/150  (89s)
+
+  RESULTS  (N=150, seed set 1, sheared + gusting wind, 90s)
+  config                   median (95% CI)        mean +/- SE    90th      <=5m   
+  No-estimate              11.37 ( 7.48-14.98)      18.08 +/- 1.54    47.09    35%
+  EKF, original weave       5.71 ( 4.38- 6.50)       5.88 +/- 0.42    10.97    47%
+  EKF                       1.38 ( 1.13- 1.59)       2.17 +/- 0.25     4.83    90%
+  EKF, no hold              1.41 ( 1.14- 1.69)       2.19 +/- 0.26     4.33    93%
+  True wind, biased compass  1.85 ( 1.36- 2.24)       2.93 +/- 0.28     6.93    82%
+  Oracle                    1.53 ( 1.20- 1.88)       2.67 +/- 0.26     5.70    87%
+  MPC                       1.86 ( 1.39- 2.17)       2.41 +/- 0.23     5.04    89%
+  Loiter-exit               5.16 ( 3.60- 7.99)       7.22 +/- 0.51    15.23    50%
+
+  paired: EKF over no-estimate                   closer in 133/150, median reduction 8.99 m (95% CI 6.31-13.25)
+  paired: out-and-back over original weave       closer in 123/150, median reduction 3.32 m (95% CI 2.02-4.44)
+  paired: out-and-back over MPC                  closer in  89/150, median reduction 0.37 m (95% CI 0.03-0.61)
+  paired: out-and-back over loiter-exit          closer in 111/150, median reduction 3.49 m (95% CI 1.86-6.02)
+  paired: oracle over EKF (cost of estimating)   closer in  61/150, median reduction -0.29 m (95% CI -0.58--0.04)
+  paired: hold over no hold                      closer in  76/150, median reduction 0.01 m (95% CI -0.05-0.23)
+  EKF wind-estimate error at touchdown: median 0.459 m/s (0.382-0.575)
+  EKF largest misses: 28.72 m (release 57.6 m), 14.91 m (release 50.1 m)
+  loiter-exit: 75 misses beyond 5 m, all with W < 3.17 m/s; median miss 10.99 m below 0.5 m/s (19 drops), 4.13 m above
+
+  --- LaTeX (tab:results) ---
+  No-estimate          & $11.37$ ($7.48$--$14.98$) & $18.08 \pm 1.54$ & $47.09$ \\
+  EKF, original weave  & $5.71$ ($4.38$--$6.50$) & $5.88 \pm 0.42$ & $10.97$ \\
+  EKF                  & $1.38$ ($1.13$--$1.59$) & $2.17 \pm 0.25$ & $4.83$ \\
+  EKF, no hold         & $1.41$ ($1.14$--$1.69$) & $2.19 \pm 0.26$ & $4.33$ \\
+  True wind, biased compass & $1.85$ ($1.36$--$2.24$) & $2.93 \pm 0.28$ & $6.93$ \\
+  Oracle               & $1.53$ ($1.20$--$1.88$) & $2.67 \pm 0.26$ & $5.70$ \\
+  MPC                  & $1.86$ ($1.39$--$2.17$) & $2.41 \pm 0.23$ & $5.04$ \\
+  Loiter-exit          & $5.16$ ($3.60$--$7.99$) & $7.22 \pm 0.51$ & $15.23$ \\

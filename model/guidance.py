@@ -254,6 +254,30 @@ def steer(state, target_xy, wind_vec, height, params, margin=0.02):
     return 1.0, path, "loiter"
 
 
+class LoiterGuidance:
+    """The conventional baseline: loiter while too high, then roll out.
+
+    This is the textbook energy-management pattern (circle near the target
+    while there is height to spare, exit when the Dubins route to an into-wind
+    final approach needs the whole remaining path), wrapped in the same
+    interface as the weave laws so montecarlo.py can fly it. The decision is
+    steer() above, recomputed every step.
+    """
+
+    def __init__(self, params, margin=0.02):
+        self.p = params
+        self.margin = margin
+
+    def command(self, state, target_xy, wind_vec, height):
+        turn, path, mode = steer(state, target_xy, wind_vec, height, self.p, self.margin)
+        t = height / self.p["v_z"]
+        budget = self.p["v_h"] * t
+        tgt_air = air_frame_target(target_xy, wind_vec, t)
+        d = float(np.hypot(tgt_air[0] - state[0], tgt_air[1] - state[1]))
+        alpha = np.pi / 2 if mode == "loiter" else 0.0
+        return float(turn), float(alpha), d, float(budget)
+
+
 def _first_turn(path, ds):
     """Turn command from the first non-trivial segment of a Dubins path."""
     for k, L in zip(path["type"], (path["t"], path["p"], path["q"])):
@@ -294,10 +318,16 @@ class WeaveGuidance:
     heading error grows past the weave angle.
     """
 
-    def __init__(self, params, alpha_max_deg=70.0):
+    def __init__(self, params, alpha_max_deg=70.0, k_head=None):
         self.p = params
         self.alpha_max = np.radians(alpha_max_deg)
         self.side = 1.0
+        # Heading loop gain: turn = clip(k_head * heading error, -1, 1), error
+        # in radians. None is pure bang-bang, sign(error). See K_HEAD below.
+        self.k_head = K_HEAD if k_head is None else k_head
+
+    def _turn(self, desired, th):
+        return heading_turn(desired, th, self.k_head)
 
     def estimate_wind(self):
         return (0.0, 0.0)
@@ -377,7 +407,7 @@ class WeaveGuidance:
                 self.side = 1.0
             desired = bearing + self.side * alpha
 
-        turn = np.sign(_wrap(desired - th))
+        turn = self._turn(desired, th)
         return float(turn), float(alpha), float(d), float(budget)
 
 
@@ -386,6 +416,7 @@ class WeaveGuidance:
 # ---------------------------------------------------------------------------
 
 GATE = 3.0                    # turn radii of straight final approach
+SIGMA_HOLD = 0.2              # wind sigma (m/s) above which the out-leg waits; tune.py
 WEAVE_MIN = 2.0 / np.pi       # sin(90 deg) / (90 deg): below this, fly out
 
 
@@ -441,16 +472,29 @@ class OutAndBackGuidance(WeaveGuidance):
         straight final approach, the turning equivalent of the flare reserved
         in brakes.py.
 
+    A third rule joins them: no straight out-leg on an unknown wind. A straight
+    leg cannot tell a tailwind from a fast airspeed (sensing.py), so an
+    out-leg begun before the filter has converged keeps it wrong: in gusty
+    trials the vehicle flew 100 m downwind believing the air still, and could
+    not get back. While the filter's own wind uncertainty exceeds SIGMA_HOLD
+    the vehicle circles instead -- the most informative manoeuvre, flown in
+    place -- and starts the out-leg once the wind is known. The simulator sets
+    `wind_sigma` before each command; with no filter it stays 0 and the rule
+    is off.
+
     The gate size and the 2/pi threshold were chosen on montecarlo.py's drops
-    (seed 0) and confirmed on a fresh set (seed 1). Same interface as
-    WeaveGuidance.
+    (seed 0) and confirmed on a fresh set (seed 1); tune.py holds the record,
+    SIGMA_HOLD included. Same interface as WeaveGuidance.
     """
 
-    def __init__(self, params, gate=GATE, weave_min=WEAVE_MIN, excess="out"):
-        super().__init__(params)
+    def __init__(self, params, gate=GATE, weave_min=WEAVE_MIN, excess="out", k_head=None,
+                 sigma_hold=None):
+        super().__init__(params, k_head=k_head)
         self.gate = gate
         self.weave_min = weave_min
         self.excess = excess          # "orbit" keeps the old orbit, for ablation
+        self.sigma_hold = SIGMA_HOLD if sigma_hold is None else sigma_hold
+        self.wind_sigma = 0.0         # set by the simulator from the filter
 
     def command(self, state, target_xy, wind_vec, height):
         R = self.p["R"]
@@ -461,6 +505,9 @@ class OutAndBackGuidance(WeaveGuidance):
             return 0.0, 0.0, d, budget
 
         if r < self.weave_min:
+            if self.excess == "out" and self.wind_sigma > self.sigma_hold:
+                # ---- HOLD: circle until the wind is known ------------------
+                return float(self.side), float(np.pi), float(d), float(budget)
             if self.excess == "out":
                 # ---- OUT: fly directly away; r climbs as fast as it can ----
                 desired = bearing + np.pi
@@ -468,7 +515,7 @@ class OutAndBackGuidance(WeaveGuidance):
                 # ---- ORBIT, exactly as WeaveGuidance ----------------------
                 radial_err = np.clip((d - R) / max(R, 1e-6), -1.0, 1.0)
                 desired = bearing + self.side * (np.pi / 2.0 - radial_err * np.pi / 2.0)
-            return float(np.sign(_wrap(desired - th))), float(np.pi), float(d), float(budget)
+            return float(self._turn(desired, th)), float(np.pi), float(d), float(budget)
 
         # ---- WEAVE, exactly as WeaveGuidance: cos(alpha) = r ------------------
         alpha = np.arccos(np.clip(r, -1.0, 1.0))
@@ -478,7 +525,59 @@ class OutAndBackGuidance(WeaveGuidance):
         elif self.side < 0 and err < -alpha:
             self.side = 1.0
         desired = bearing + self.side * alpha
-        return float(np.sign(_wrap(desired - th))), float(alpha), float(d), float(budget)
+        return float(self._turn(desired, th)), float(alpha), float(d), float(budget)
+
+
+# ---------------------------------------------------------------------------
+# Planning from where the vehicle will be: compensating a turn lag
+# ---------------------------------------------------------------------------
+
+def predict_state(x, y, th, z, rate_now, rate_cmd, tau, v_h, v_z, wind, n=10):
+    """Where the vehicle will be after its turn lag tau, if nothing new is
+    commanded. A first-order lag makes the turn rate relax from rate_now (what
+    the gyro reads) toward rate_cmd (the last command) with time constant tau:
+
+        rate(t) = rate_cmd + (rate_now - rate_cmd) exp(-t / tau)
+
+    Whatever the guidance commands now only starts to matter about tau from
+    now, so it should decide from this predicted state, not the current one: a
+    Smith predictor, the standard treatment of a delayed plant. Returns
+    (x, y, heading, height) at t + tau, the ground drift by the wind included.
+    """
+    if not tau:
+        return x, y, th, z
+    h = tau / n
+    for k in range(n):
+        tm = (k + 0.5) * h
+        r = rate_cmd + (rate_now - rate_cmd) * np.exp(-tm / tau)
+        thm = th + r * h / 2.0
+        x += (v_h * np.cos(thm) + wind[0]) * h
+        y += (v_h * np.sin(thm) + wind[1]) * h
+        th += r * h
+    return x, y, th, max(z - v_z * tau, 1e-6)
+
+
+# ---------------------------------------------------------------------------
+# The heading loop
+# ---------------------------------------------------------------------------
+
+K_HEAD = None    # set from tune.py; None = bang-bang
+
+
+def heading_turn(desired, th, k=None):
+    """Turn command in [-1, 1] that steers heading th toward `desired`.
+
+    Bang-bang (k None) turns at the full rate on the sign of the error. On a
+    noisy compass that flips every sample near the desired heading: the
+    heading jitters by the full turn per step, the wiggle wastes path, and the
+    vehicle lands short (tune.py measures it). A proportional loop saturates to
+    the same full-rate turn for large errors -- so the weave still sweeps at
+    the full rate -- but answers a small, noisy error with a small turn.
+    """
+    err = _wrap(desired - th)
+    if k is None:
+        return float(np.sign(err))
+    return float(np.clip(k * err, -1.0, 1.0))
 
 
 def _wrap(a):

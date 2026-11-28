@@ -27,8 +27,15 @@ Configurations
     none      out-and-back weave, assuming still air      (no wind information)
     weave     the ORIGINAL weave, onboard EKF              (before the proof)
     ekf       out-and-back weave, onboard EKF              (the system)
-    true      out-and-back weave, handed the true wind     (information ceiling)
+    true      out-and-back weave, handed the true wind, raw (biased) compass
+    oracle    out-and-back weave, true wind AND unbiased compass
+                                                           (information ceiling)
     mpc       online optimal control, onboard EKF          (the benchmark)
+    loiter    conventional loiter-then-exit, onboard EKF   (the textbook pattern)
+    nohold    as ekf, without the hold rule                 (ablation)
+
+The EKF also learns the compass bias, which `true` never corrects, so the EKF
+can beat `true`; `oracle` is the fair ceiling.
     optimal   open-loop optimum knowing the true wind      (reachability check)
 
 Statistics: 95% bootstrap percentile intervals on the median from 20,000
@@ -58,9 +65,10 @@ TARGET = (20.0, 10.0)
 DT = 0.05
 GPS_NOISE = 0.25
 
-CFGS = ("none", "weave", "ekf", "true", "mpc", "opt")
+CFGS = ("none", "weave", "ekf", "nohold", "true", "oracle", "mpc", "loiter", "opt")
 NAMES = {"none": "No-estimate", "weave": "EKF, original weave", "ekf": "EKF",
-         "true": "True-wind", "mpc": "MPC", "opt": "Optimal"}
+         "true": "True wind, biased compass", "oracle": "Oracle", "mpc": "MPC",
+         "loiter": "Loiter-exit", "nohold": "EKF, no hold", "opt": "Optimal"}
 
 
 def params():
@@ -119,13 +127,28 @@ def trial(args):
     out["ekf"] = r["miss"]
     out["werr"] = float(np.hypot(f.x[0] - wind[0], f.x[1] - wind[1]))
 
+    f = K.WindEKF(va0=p["v_h"])
+    r = S.simulate(TARGET, wind, p, wind_estimator=f,
+                   controller=G.OutAndBackGuidance(p, sigma_hold=np.inf), **common, **field())
+    out["nohold"] = r["miss"]
+
     r = S.simulate(TARGET, wind, p, wind_assumed=wind, **common, **field())
     out["true"] = r["miss"]
+
+    # Same seed, so the same compass noise; only the bias is removed.
+    r = S.simulate(TARGET, wind, p, wind_assumed=wind,
+                   **dict(common, heading_bias_deg=0.0), **field())
+    out["oracle"] = r["miss"]
 
     f = K.WindEKF(va0=p["v_h"])
     r = S.simulate(TARGET, wind, p, wind_estimator=f,
                    controller=OC.MPCGuidance(p, dt_sim=DT), **common, **field())
     out["mpc"] = r["miss"]
+
+    f = K.WindEKF(va0=p["v_h"])
+    r = S.simulate(TARGET, wind, p, wind_estimator=f, controller=G.LoiterGuidance(p),
+                   **common, **field())
+    out["loiter"] = r["miss"]
 
     if not gusty:
         out["opt"] = OC.solve_ocp((0.0, 0.0, 0.0), TARGET, wind, p, height, N=80)["miss"]
@@ -167,13 +190,22 @@ def run(n=150, seed0=1, gusty=False, workers=None, verbose=True):
 
     print("\n  RESULTS  (N=%d, seed set %d, %s wind, %.0fs)"
           % (n, seed0, "sheared + gusting" if gusty else "steady", time.time() - t0))
-    print("  %-20s %-22s %-14s %-9s %-7s"
+    print("  %-24s %-22s %-14s %-9s %-7s"
           % ("config", "median (95% CI)", "mean +/- SE", "90th", "<=5m"))
     for c in cfgs:
         r = rows[c]
-        print("  %-20s %5.2f (%5.2f-%5.2f)      %5.2f +/- %4.2f   %6.2f   %3.0f%%"
+        print("  %-24s %5.2f (%5.2f-%5.2f)      %5.2f +/- %4.2f   %6.2f   %3.0f%%"
               % (NAMES[c], r["median"], r["ci"][0], r["ci"][1], r["mean"],
                  r["se"], r["p90"], r["within5"]))
+
+    # 95% bootstrap percentile interval on the 90th percentile, same resampling as the median
+    print("\n  90th percentile with 95% bootstrap CI (20,000 resamples)")
+    for c in cfgs:
+        a = np.asarray(miss[c], float)
+        q = np.percentile(np.random.default_rng(0).choice(a, size=(20000, len(a)), replace=True),
+                          90, axis=1)
+        print("  90th CI  %-24s %6.2f (%5.2f-%5.2f)"
+              % (NAMES[c], np.percentile(a, 90), np.percentile(q, 2.5), np.percentile(q, 97.5)))
 
     def paired(a, b, label):
         """How much closer configuration a lands than b, drop by drop."""
@@ -186,8 +218,23 @@ def run(n=150, seed0=1, gusty=False, workers=None, verbose=True):
     paired("ekf", "none", "EKF over no-estimate")
     paired("ekf", "weave", "out-and-back over original weave")
     paired("ekf", "mpc", "out-and-back over MPC")
+    paired("ekf", "loiter", "out-and-back over loiter-exit")
+    paired("oracle", "ekf", "oracle over EKF (cost of estimating)")
+    paired("ekf", "nohold", "hold over no hold")
     print("  EKF wind-estimate error at touchdown: median %.3f m/s (%.3f-%.3f)"
           % (np.median(werr), *_boot_ci(werr)))
+    hs = np.array([dr[2] for dr in draws(n, seed0)])
+    top = np.argsort(miss["ekf"])[::-1][:2]
+    print("  EKF largest misses: %s" % ", ".join("%.2f m (release %.1f m)" % (miss["ekf"][j], hs[j])
+                                                  for j in top))
+    if "loiter" in miss:
+        Ws = np.array([dr[4] for dr in draws(n, seed0)])
+        big = miss["loiter"] > 5.0
+        calm = Ws < 0.5
+        print("  loiter-exit: %d misses beyond 5 m, all with W < %.2f m/s; median miss %.2f m"
+              " below 0.5 m/s (%d drops), %.2f m above"
+              % (big.sum(), Ws[big].max() if big.any() else 0.0,
+                 np.median(miss["loiter"][calm]), calm.sum(), np.median(miss["loiter"][~calm])))
 
     # LaTeX rows for the paper's table
     print("\n  --- LaTeX (tab:results) ---")

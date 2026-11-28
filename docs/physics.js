@@ -217,6 +217,10 @@ export class WeaveGuidance {
    circle. Instead: below r = 2/pi fly straight AWAY until r recovers, and aim
    at a gate 3R short of the target so the last 3R are flown straight. */
 export const GATE = 3.0, WEAVE_MIN = 2 / Math.PI;
+/* No straight out-leg on an unknown wind: while the filter's wind sigma
+   exceeds SIGMA_HOLD, circle (the most informative manoeuvre) instead. A
+   straight leg cannot tell a tailwind from a fast airspeed. As guidance.py. */
+export const SIGMA_HOLD = 0.2;
 
 export function gatedRatio(state, target, wind, height, params, gate = GATE) {
   const { vh, vz, R } = params;
@@ -237,15 +241,21 @@ export function gatedRatio(state, target, wind, height, params, gate = GATE) {
 }
 
 export class OutAndBackGuidance extends WeaveGuidance {
-  constructor(params, gate = GATE, weaveMin = WEAVE_MIN) {
+  constructor(params, gate = GATE, weaveMin = WEAVE_MIN, sigmaHold = SIGMA_HOLD) {
     super(params);
     this.gate = gate;
     this.weaveMin = weaveMin;
+    this.sigmaHold = sigmaHold;
+    this.windSigma = 0;            // set by simulate() from the filter
   }
   command(state, target, wind, height) {
     const th = state[2];
     const { d, bearing, budget, r } = gatedRatio(state, target, wind, height, this.p, this.gate);
     if (budget <= 1e-9) return { turn: 0, alpha: 0, d, budget, mode: 'down' };
+    if (r < this.weaveMin && this.windSigma > this.sigmaHold) {
+      // HOLD — circle until the wind is known.
+      return { turn: this.side, alpha: Math.PI, d, budget, mode: 'out' };
+    }
     if (r < this.weaveMin) {
       // OUT — fly directly away; d/budget climbs as fast as it can.
       return { turn: Math.sign(wrap(bearing + Math.PI - th)), alpha: Math.PI, d, budget, mode: 'out' };
@@ -279,8 +289,12 @@ const eye = n => Array.from({ length: n }, (_, i) =>
 export class WindEKF {
   constructor(va0, { pWind = 4.0, pVa = 0.5, pBias = 0.3,
                      qWind = 0.02, qVa = 1e-4, qBias = 1e-6, rGps = 0.25,
-                     biasLimit = Math.PI / 4 } = {}) {
+                     biasLimit = Math.PI / 4, initFirst = true, pWindInit = 1.5,
+                     vaRange = [0.6, 1.6] } = {}) {
     this.biasLimit = biasLimit;
+    this.initFirst = initFirst;
+    this.pWindInit = pWindInit;
+    this.vaLim = [vaRange[0] * va0, vaRange[1] * va0];
     this.x = [0, 0, va0, 0];
     const d = (a, b, c, e) => [[a * a, 0, 0, 0], [0, b * b, 0, 0],
                                [0, 0, c * c, 0], [0, 0, 0, e * e]];
@@ -292,6 +306,17 @@ export class WindEKF {
   predict(dt) { this.P = this.P.map((r, i) => r.map((v, j) => v + this.Q[i][j] * dt)); }
   update(headingMeas, vGroundMeas, dt = 0.1) {
     this.predict(dt);
+    if (this.initFirst && this.n === 0) {
+      // First reading: wind = ground velocity - air velocity at the design
+      // airspeed, uncertainty set by the bias and airspeed priors (ekf.py).
+      const th0 = headingMeas + this.x[3];
+      this.x[0] = vGroundMeas[0] - this.x[2] * Math.cos(th0);
+      this.x[1] = vGroundMeas[1] - this.x[2] * Math.sin(th0);
+      const p2 = this.pWindInit * this.pWindInit;
+      this.P[0][0] = this.P[1][1] = p2; this.P[0][1] = this.P[1][0] = 0;
+      this.n++;
+      return;
+    }
     const [wx, wy, va, b] = this.x;
     const th = headingMeas + b, c = Math.cos(th), s = Math.sin(th);
     const h = [va * c + wx, va * s + wy];                 // predicted ground velocity
@@ -302,7 +327,7 @@ export class WindEKF {
     this.x = this.x.map((v, i) => v + K[i][0] * y[0] + K[i][1] * y[1]);
     const IKH = sub(eye(4), mul(K, H));
     this.P = add(mul(mul(IKH, this.P), T(IKH)), mul(mul(K, this.R), T(K)));
-    this.x[2] = Math.max(0.5, Math.min(30, this.x[2]));   // keep airspeed physical
+    this.x[2] = Math.max(this.vaLim[0], Math.min(this.vaLim[1], this.x[2]));  // physical band
     // Keep the compass bias physical too: on a straight leg a solution with the
     // bias 180 degrees out fits equally well, and straight flight never escapes it.
     if (this.biasLimit != null)
@@ -312,6 +337,7 @@ export class WindEKF {
   estimate() { return [this.x[0], this.x[1]]; }
   get airspeed() { return this.x[2]; }
   get bias() { return this.x[3]; }
+  windSigma() { return Math.sqrt(this.P[0][0] + this.P[1][1]); }
 }
 
 /* ------------------------------------------------------------------- sim  */
@@ -341,7 +367,7 @@ export function simulate({
   target = [20, 10], windTrue = [0, 0], params, height0 = 40,
   state0 = [0, 0, 0], mode = 'ekf', dt = 0.05,
   gpsNoise = 0.25, headingNoiseDeg = 3.0, headingBiasDeg = 0.0,
-  seed = 0, straightOnly = false,
+  seed = 0, straightOnly = false, headingTau = 1.0, gyroNoiseDeg = 0.5,
 } = {}) {
   const { vh, vz, R } = params;
   const omega = vh / R;                       // max turn rate, rad/s
@@ -354,17 +380,33 @@ export function simulate({
   const ekf = mode === 'ekf' ? new WindEKF(vh) : null;
 
   const track = [], windHist = [];
+  // Gyro-compass fusion, as sim.py: the gyro carries the heading between
+  // samples, the compass corrects it with time constant headingTau. The gyro
+  // has its own stream so the compass and GPS noise are unchanged.
+  const rGyro = rng(seed + 7919), gNoise = gyroNoiseDeg * Math.PI / 180;
+  let thHat = null, dGyro = 0;
   let guard = 0;
   while (z > 0 && guard++ < 40000) {
-    const thMeas = th + hBias + r.normal(0, hNoise);
+    let thMeas = th + hBias + r.normal(0, hNoise);
+    if (headingTau) {
+      if (thHat === null) thHat = thMeas;
+      else thHat += dGyro + (dt / headingTau) * wrap(thMeas - thHat - dGyro);
+      thMeas = thHat;
+    }
     let wGuess, thCtrl;
-    if (ekf) { wGuess = ekf.estimate(); thCtrl = thMeas - ekf.bias; }
-    else if (mode === 'true') { wGuess = windTrue; thCtrl = thMeas; }
+    // The EKF's b converges to MINUS the compass bias, so add it (as sim.py).
+    if (ekf) { wGuess = ekf.estimate(); thCtrl = thMeas + ekf.bias; }
+    // 'true' is the oracle: true wind AND the compass bias removed, so it is a
+    // genuine best case (montecarlo.py's "Oracle" row).
+    else if (mode === 'true') { wGuess = windTrue; thCtrl = thMeas - hBias; }
     else { wGuess = [0, 0]; thCtrl = thMeas; }
 
+    if (ekf) ctrl.windSigma = ekf.windSigma();
     const cmd = ctrl.command([x, y, thCtrl], target, wGuess, z);
 
-    th += (straightOnly ? 0 : cmd.turn) * omega * dt;
+    const dTh = (straightOnly ? 0 : cmd.turn) * omega * dt;
+    th += dTh;
+    if (headingTau) dGyro = dTh + rGyro.normal(0, gNoise) * dt;
     const vAir = [vh * Math.cos(th), vh * Math.sin(th)];
     const vGround = [vAir[0] + windTrue[0], vAir[1] + windTrue[1]];
 
@@ -373,7 +415,13 @@ export function simulate({
       ekf.update(thMeas, vg, dt);
       windHist.push([t, ekf.x[0], ekf.x[1], ekf.x[3]]);
     }
+    const xp = x, yp = y, zp = z;
     x += vGround[0] * dt; y += vGround[1] * dt; z -= vz * dt; t += dt;
+    if (z <= 0) {
+      // Interpolate touchdown to z = 0, as sim.py does.
+      const f = zp / (zp - z);
+      x = xp + f * (x - xp); y = yp + f * (y - yp); t -= (1 - f) * dt; z = 0;
+    }
     track.push([t, x, y, Math.max(z, 0), th, cmd.mode]);
   }
   const miss = Math.hypot(x - target[0], y - target[1]);

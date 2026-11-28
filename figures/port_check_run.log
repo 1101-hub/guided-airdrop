@@ -1,0 +1,4 @@
+[17:57:23] python check_port.py brain_float.exe
+C++ port, single precision, against the Python merged algorithm (6-DOF, seed set 1, N=150)
+  steady python median 4.492 m, 90th 11.907 m | port median 4.492 m, 90th 11.907 m | drops differing by more than 1 mm: 0 of 150 | largest difference 0.00e+00 m
+  gusty  python median 5.323 m, 90th 11.915 m | port median 5.323 m, 90th 11.915 m | drops differing by more than 1 mm: 0 of 150 | largest difference 0.00e+00 m

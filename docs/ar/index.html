@@ -120,14 +120,14 @@
     <ul class="steps" id="sSteps"></ul>
     <button class="go" id="bGo">Start the camera</button>
     <p class="note">Nothing is recorded or uploaded — the video never leaves your phone.
-      <br>Part of <a href="../">Trajectory Optimisation for a Steerable Airdrop</a>.</p>
+      <br>Part of <a href="../">Trajectory Optimisation for a Steerable Airdrop in Unknown Wind</a>.</p>
   </div>
 </div>
 
 <script type="module">
 import * as THREE from './vendor/three.module.min.js';
 import { ARView, MODE } from './arview.js?v=2';
-import { buildScene } from './scene.js?v=2';
+import { buildScene } from './scene.js?v=3';
 
 const $ = id => document.getElementById(id);
 const which = (new URLSearchParams(location.search).get('s') === 'hit') ? 'hit' : 'miss';
@@ -145,21 +145,21 @@ const COPY = {
     ],
     ready: 'find the helicopter, then press drop it',
     banner: 'it is falling — watch where it ends up',
-    done: 'missed by 23.9 m · into the water',
+    done: m => `missed by ${m.toFixed(1)} m · into the water`,
     other: 'scene 2 →', otherHref: '?s=hit',
   },
   hit: {
     tag: 'Scene two of two',
     title: 'Now watch it land.',
-    lead: 'Same drop, same wind — but this one works the wind out on the way down.',
+    lead: 'Same drop, same wind, flown by my algorithm. It works the wind out and learns how the canopy skids, on the way down.',
     steps: [
       'Stand where you have <strong>clear floor at your feet</strong> and a few metres ahead.',
       'Tap start and <strong>allow the camera</strong> — on an iPhone, allow motion too.',
       'Press <strong>drop it</strong>. The <strong>dotted pink line is last time</strong> — watch the blue one.',
     ],
     ready: 'find the helicopter, then press drop it',
-    banner: 'dotted = last time · blue = with the wind worked out',
-    done: 'landed 2.35 m from target · at your feet',
+    banner: 'dotted = last time · blue = my algorithm',
+    done: m => `landed ${m.toFixed(2)} m from target · at your feet`,
     other: '← scene 1', otherHref: '?s=miss',
   },
 }[which];
@@ -231,7 +231,7 @@ view.onFrame(dt => {
   updatePointer();
   if (!settled && scene.done) {
     settled = true;
-    $('bannerTxt').textContent = COPY.done;
+    $('bannerTxt').textContent = COPY.done(scene.miss);
     $('bDrop').innerHTML = '&#8635; again';
   }
 });

@@ -110,7 +110,7 @@
     <li>It cannot stop, so it always has <strong>spare distance to burn</strong> —
       that is why it weaves.</li>
     <li>Weaving is what makes the <strong>wind measurable with no wind sensor</strong>.</li>
-    <li>That cuts the miss from <strong>23.9 m to 2.35 m</strong>.</li>
+    <li>That cuts the typical miss from <strong>10 m to 0.15 m</strong>.</li>
     <li>And the surprise: <strong>a heavier canopy is worse</strong>, because it
       turns wider.</li>
   </ol>
@@ -680,26 +680,27 @@
   <p>Every configuration flies the <em>same</em> 150 sets of conditions — same
     wind, same height, same seed. So each drop can be compared with itself. That
     removes the variation between conditions and leaves only the effect of the
-    guidance. It is why the paired reduction of <strong>9.42 m</strong> is a
+    guidance. It is why the paired reduction of <strong>9.65 m</strong> is a
     stronger statement than comparing two medians.</p>
 
   <table>
     <tr><th>What it knows</th><th>Median miss</th><th>95% interval</th></tr>
-    <tr><td>Nothing</td><td>10.98 m</td><td>8.07 – 15.74</td></tr>
-    <tr><td>Works it out, original weave</td><td>4.29 m</td><td>3.21 – 4.72</td></tr>
-    <tr><td class="blue">Works it out</td><td><strong>0.53 m</strong></td><td>0.41 – 0.67</td></tr>
-    <tr><td>Told the true wind</td><td>0.49 m</td><td>0.39 – 0.76</td></tr>
-    <tr><td>Online optimal control (MPC)</td><td>1.49 m</td><td>1.14 – 2.08</td></tr>
+    <tr><td>Nothing</td><td>9.98 m</td><td>7.24 – 13.57</td></tr>
+    <tr><td>Works it out, original weave</td><td>0.98 m</td><td>0.71 – 2.05</td></tr>
+    <tr><td>Works it out, textbook loiter pattern</td><td>1.02 m</td><td>0.82 – 1.30</td></tr>
+    <tr><td>Online optimal control (MPC)</td><td>0.14 m</td><td>0.13 – 0.16</td></tr>
+    <tr><td class="blue">Works it out</td><td><strong>0.15 m</strong></td><td>0.13 – 0.17</td></tr>
+    <tr><td>Told the true wind and heading</td><td>0.05 m</td><td>0.03 – 0.07</td></tr>
   </table>
   <div class="say ask">
     <b>Expect — and this one is a trap</b>
-    <p>&ldquo;So working it out is as good as being told the answer?&rdquo; — Yes,
-      and no better: the two intervals overlap almost completely, so at this sample
-      size they are <em>not separated</em>. Say: &ldquo;I can't separate those
-      two. What I can defend is that working it out beats not knowing by twenty
-      times.&rdquo; And if asked why <em>not knowing</em> is worse than it used to
-      be: the out-and-back leg meets the unknown wind in opposite directions on the
-      way out and back, so the filter is now essential, not optional.</p>
+    <p>&ldquo;Your old poster said 0.53 m. Which is right?&rdquo; — The new one.
+      Say: &ldquo;I checked my system against a version handed the true wind and
+      heading. That version should always win, and it didn't — so something was
+      wrong. It was four bugs, the worst a compass correction with the wrong sign.
+      Fixed, the median is 0.15 m, and each bug now has a test.&rdquo; And if asked
+      whether it beats MPC: &ldquo;No — level with it in steady wind, closer in
+      gusts by 0.37 m.&rdquo;</p>
   </div>
 </section>
 
@@ -708,13 +709,18 @@
   <h2>What it cannot do</h2>
   <p>Say these before you are asked.</p>
   <ul>
-    <li><strong>No turbulence.</strong> The wind field is uniform and steady. Real
-      air gusts, so the accuracy reported is an upper bound.</li>
+    <li><strong>Modelled gusts, not measured ones.</strong> The headline wind is
+      steady; a second run adds shear and random gusts (median 1.38 m). Real
+      turbulence may differ, so the accuracy reported is an upper bound.</li>
     <li><strong>No canopy deformation.</strong> C<sub>L</sub> and C<sub>D</sub>
       are fixed. A real canopy flexes and its coefficients move.</li>
-    <li><strong>No actuator dynamics.</strong> Turns begin instantly. Real servos
-      take time, which costs accuracy in the final seconds — exactly where it
-      matters most.</li>
+    <li><strong>Turns begin instantly — so I measured what a delay costs, and
+      fixed it.</strong> A 1 s turn delay raises the median miss from 0.15 m to
+      7.06 m. Deciding from where the parafoil will be one delay ahead (a Smith
+      predictor) holds it to 0.81 m, beating model-predictive control in 122 of 150
+      drops. On a six-degree-of-freedom model of a real research parafoil, which
+      skids, the wind filter becomes the limit (8.9 m). The first test flight
+      should measure the turn delay.</li>
     <li><strong>Simulation, not flight.</strong> Nothing here has been dropped.</li>
   </ul>
   <p>The honest framing: the model <strong>commits to numbers first</strong> and

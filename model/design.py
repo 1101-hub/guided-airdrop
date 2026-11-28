@@ -137,6 +137,23 @@ def paper_chart(path_out="../figures/design_chart.png", n_drops=24):
     fig.savefig(path_out, facecolor="white")
     print("wrote", path_out)
 
+    # The caption's numbers: the median miss along the dashed design line.
+    # M is indexed [wind, loading].
+    line = design_line(loads, winds)
+    print("  along the design line (airspeed beats wind by 35%):")
+    print("    wind   loading   R      median miss   in R")
+    for i, (w, L) in enumerate(zip(winds, line)):
+        if np.isnan(L):
+            continue
+        j = int(np.argmin(abs(loads - L)))
+        vh = PF.glide_state(L, 1.0, CL, CD)[1]
+        R = PF.turn_radius(vh, bank_deg=BANK)
+        print("    %4.1f   %5.2f    %5.2f   %6.2f m      %5.2f" % (w, L, R, M[i, j], M[i, j] / R))
+    big = np.argwhere(M > 8.0)
+    if len(big):
+        print("  median miss above 8 m only at loading >= %.2f kg/m^2 and wind <= %.1f m/s"
+              % (loads[big[:, 1]].min(), winds[big[:, 0]].max()))
+
 
 def chart(path_out="../figures/airdrop_design.png", n_load=13, n_wind=11,
           n_drops=24, cache="_grid_outback.npz"):

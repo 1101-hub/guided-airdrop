@@ -1,0 +1,7 @@
+[16:11:06] python sixdof.py
+  FULL-SIZE SNOWFLAKE  (m 2.36 kg, S 1.02 m^2, loading 2.31 kg/m^2)
+    trim airspeed 7.88 m/s (paper states 7.32), alpha 27.9 deg, theta 0.1 deg
+    horizontal 6.97 m/s, sink 3.67 m/s, glide ratio 1.90
+    brake 0.25: turn   7.3 deg/s, radius  54.8 m, bank   3.1 deg, sink 3.70 m/s
+    brake 0.50: turn  14.6 deg/s, radius  27.3 m, bank   5.5 deg, sink 3.80 m/s
+    brake 1.00: turn  29.4 deg/s, radius  13.4 m, bank   4.6 deg, sink 4.23 m/s

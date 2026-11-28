@@ -180,7 +180,13 @@
       <label class="ctl"><span class="lab">how heavy, per m&sup2; of canopy <span class="val" id="vL">1.20 kg/m&sup2;</span></span>
         <input type="range" id="sL" min="0.25" max="2.5" step="0.05" value="1.2"></label>
       <label class="ctl"><span class="lab">how wrong the compass is <span class="val" id="vB">+6&deg;</span></span>
-        <input type="range" id="sB" min="-12" max="12" step="1" value="10"></label>
+        <input type="range" id="sB" min="-12" max="12" step="1" value="12"></label>
+
+      <p class="tag" style="margin:20px 0 6px">which canopy?</p>
+      <div class="seg" id="canopySeg">
+        <button data-canopy="ideal" aria-pressed="true">ideal: turns the instant it's told</button>
+        <button data-canopy="real" aria-pressed="false">real: turns late and skids</button>
+      </div>
 
       <p class="tag" style="margin:20px 0 6px">how much does it know about the wind?</p>
       <div><span class="cue pink"><span class="a">&#9654;</span>click one</span></div>
@@ -198,17 +204,23 @@
           <span class="d">Carries no wind sensor. Figures out the wind mid-flight from
             GPS and a compass, then aims off to allow for it.</span>
         </button>
+        <button data-mode="merged" aria-pressed="false" style="--c:#7C3AED">
+          <span class="sw"></span>
+          <span class="t">My algorithm</span>
+          <span class="d">Also learns how much the canopy skids in a turn, and steers from
+            where the canopy will be a moment later. Built for the real canopy.</span>
+        </button>
         <button data-mode="true" aria-pressed="false" style="--c:#4FA828">
           <span class="sw"></span>
           <span class="t">Simply handed the answer</span>
-          <span class="d">Told the real wind the moment it is released. Cheating &mdash;
-            the best case, to measure the other two against.</span>
+          <span class="d">Told the real wind and given a perfect compass the moment it is
+            released. Cheating &mdash; the best case, to measure the other two against.</span>
         </button>
       </div>
 
       <div><span class="cue grn"><span class="a">&#9654;</span>then click this</span></div>
       <button class="btn big" id="bDrop">&#9660; drop it</button><br>
-      <button class="btn ghost" id="bRace">race all three</button>
+      <button class="btn ghost" id="bRace">race all four</button>
       <button class="btn ghost" id="b50">50 drops at once</button>
       <button class="btn ghost" id="bReset">clear</button>
 
@@ -504,24 +516,31 @@
   <table>
     <thead><tr><th>what it knows</th><th>typical miss</th><th>average</th><th>worst 10%</th></tr></thead>
     <tbody>
-      <tr><td>nothing</td><td class="n">10.98 m</td><td class="n">17.52 &plusmn; 1.39</td><td class="n">42.02 m</td></tr>
-      <tr class="key"><td>works out the wind</td><td class="n">0.53 m</td><td class="n">1.15 &plusmn; 0.13</td><td class="n">3.19 m</td></tr>
-      <tr><td>simply told the wind</td><td class="n">0.49 m</td><td class="n">1.27 &plusmn; 0.12</td><td class="n">3.44 m</td></tr>
+      <tr><td>nothing</td><td class="n">9.98 m</td><td class="n">16.63 &plusmn; 1.42</td><td class="n">45.86 m</td></tr>
+      <tr class="key"><td>works out the wind</td><td class="n">0.15 m</td><td class="n">0.29 &plusmn; 0.07</td><td class="n">0.44 m</td></tr>
+      <tr><td>told the wind and the true heading</td><td class="n">0.05 m</td><td class="n">0.10 &plusmn; 0.01</td><td class="n">0.25 m</td></tr>
     </tbody>
   </table>
-  <h3>Rows 2 and 3 are a tie</h3>
-  <p>Their error bars overlap, so <strong>those two are not separated</strong> at 150 drops:
-    working the wind out on board does as well as being told it. The honest claim is the paired
-    one: drop for drop, working out the wind cuts the miss by
-    <strong class="pink">9.42 m</strong>, and wins <strong>139 times out of 150</strong>.</p>
+  <h3>Working it out costs 7 cm</h3>
+  <p>Drop for drop, working out the wind cuts the miss by <strong class="pink">9.65 m</strong> and
+    wins <strong>147 times out of 150</strong>. Being handed the true wind and an exact compass would
+    do better still &mdash; but only by 0.07 m. The textbook landing pattern (circle, then turn in
+    against the wind) misses by 1.02 m on the same drops.</p>
   <h3>What this leaves out</h3>
-  <p>With gusts and wind that changes with height, the typical miss rises to 1.57 m. No canopy
-    flexing, no servo lag, and the guidance knows its height exactly. These numbers are a
+  <p>With gusts and wind that changes with height, the typical miss rises to 1.38 m. The biggest
+    gap is <strong>turn speed</strong>: every number here assumes the canopy turns the instant it is
+    told to. Give the turn a 1 s delay and the typical miss becomes 7.06 m. The fix: decide not
+    from where the parafoil <em>is</em> but from where it <em>will be</em> one delay from now.
+    That holds the miss to 0.81 m &mdash; closer than model-predictive control in 122 of 150
+    drops &mdash; and needs only the measured delay. These numbers are a
     <strong>best case</strong>. The model names a test build &mdash; 1 m&sup2; canopy,
-    0.5&ndash;0.8 kg &mdash; so a real flight can prove it wrong.</p>
+    0.5&ndash;0.8 kg &mdash; so a real flight can prove it wrong, and should first measure how fast
+    the canopy turns.</p>
   <h3>Not the first guided parafoil</h3>
-  <p>The Naval Postgraduate School's <em>Snowflake</em> lands within 3 m, and ParaDrone already
-    flies Dubins paths on a hobby microcontroller. No priority is claimed over either. What is new is the design analysis they do not publish.</p>
+  <p>The Naval Postgraduate School's <em>Snowflake</em> already flies the circle-out-and-back pattern,
+    and published planners already budget the path against the height left. No priority is claimed
+    over either. What is new is the analysis: why a simple weave cannot do the job, how well the wind
+    can be known at all, and how much of the accuracy survives a realistic airframe.</p>
 </section>
 
 <!-- ===================================================== WING LOADING -->
@@ -611,6 +630,6 @@
 <p class="foot">Amulya D · Atomic Energy Central School, Mysuru</p>
 </div>
 
-<script type="module" src="app.js?v=12"></script>
+<script type="module" src="app.js?v=13"></script>
 </body>
 </html>

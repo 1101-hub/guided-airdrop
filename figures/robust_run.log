@@ -1,0 +1,53 @@
+
+  PART A  turn lag on the kinematic model  (seed set 1, N=150, EKF)
+  median miss, m (95% CI)
+
+  tau (s)                   0.0                0.25               0.5                1.0                1.5                
+  Out-and-back               0.15 (0.13-0.17)   0.71 (0.54-0.94)   2.83 (2.57-3.20)   7.06 (6.29-7.68)   9.56 (8.84-10.42)
+  Out-and-back, lag-aware R  0.15 (0.13-0.17)   0.22 (0.17-0.27)   0.37 (0.34-0.46)   0.90 (0.73-1.16)   1.84 (1.41-2.71) 
+  Out-and-back, predictive   0.15 (0.13-0.17)   0.17 (0.14-0.22)   0.34 (0.32-0.39)   0.81 (0.73-0.88)   1.67 (1.52-1.79) 
+  MPC                        0.14 (0.13-0.16)   0.32 (0.24-0.37)   0.62 (0.50-0.80)   3.28 (2.48-3.92)   5.64 (4.91-6.47) 
+  Loiter-exit                1.02 (0.82-1.30)   2.34 (2.02-2.59)   6.60 (6.06-6.85)  13.30 (12.78-14.01) 18.98 (17.61-20.53)
+
+  90th percentile, m
+  Out-and-back              0.44               2.11               4.80               10.09              14.18              
+  Out-and-back, lag-aware R 0.44               0.64               1.61               7.65               10.10              
+  Out-and-back, predictive  0.44               0.69               1.25               1.49               2.69               
+  MPC                       0.44               1.36               3.69               8.14               11.48              
+  Loiter-exit               18.71              14.11              12.01              16.37              23.72              
+
+  paired, predictive out-and-back against (+ = predictive closer):
+    vs Out-and-back               tau 0.25 s: closer in 130/150, median +0.42 m (+0.31 to +0.68)
+    vs Out-and-back               tau 0.50 s: closer in 138/150, median +2.38 m (+1.82 to +2.64)
+    vs Out-and-back               tau 1.00 s: closer in 141/150, median +6.03 m (+5.32 to +6.74)
+    vs Out-and-back               tau 1.50 s: closer in 142/150, median +7.51 m (+6.68 to +8.45)
+    vs Out-and-back, lag-aware R  tau 0.25 s: closer in  83/150, median +0.03 m (-0.01 to +0.08)
+    vs Out-and-back, lag-aware R  tau 0.50 s: closer in  79/150, median +0.03 m (-0.05 to +0.13)
+    vs Out-and-back, lag-aware R  tau 1.00 s: closer in  90/150, median +0.18 m (+0.03 to +0.44)
+    vs Out-and-back, lag-aware R  tau 1.50 s: closer in  83/150, median +0.24 m (-0.16 to +0.95)
+    vs MPC                        tau 0.25 s: closer in  97/150, median +0.13 m (+0.03 to +0.19)
+    vs MPC                        tau 0.50 s: closer in  95/150, median +0.19 m (+0.05 to +0.40)
+    vs MPC                        tau 1.00 s: closer in 122/150, median +2.19 m (+1.64 to +2.82)
+    vs MPC                        tau 1.50 s: closer in 139/150, median +4.24 m (+3.41 to +4.75)
+
+  PART B  the 6-DOF airframe  (Froude scale 0.519, 1.20 kg/m^2)
+    full size trims at 7.88 m/s (paper: 7.32)
+    identified v_h 5.02 m/s, v_z 2.64 m/s, R 7.04 m; full brake sinks 3.04 m/s, banks 4.6 deg, sideslip -29.5 deg
+    path lag 1.39 s (yaw 0.13 s); lag-aware R = 10.53 m
+
+  config                     median (95% CI)          90th     <=5m  
+  Oracle, identified R       11.56 ( 8.80-13.29)       15.23    20%
+  Oracle, lag-aware R         4.30 ( 3.22- 5.77)       10.21    54%
+  Oracle, predictive          6.68 ( 6.10- 7.55)       10.38    29%
+  EKF, identified R          11.18 (10.43-12.12)       21.91    15%
+  EKF, lag-aware R            9.26 ( 7.63-10.78)       16.92    24%
+  EKF, predictive             8.88 ( 7.96-10.15)       17.58    29%
+  Circle fit, lag-aware R     8.88 ( 7.00- 9.49)       16.04    27%
+  Loiter-exit, EKF           20.14 (18.07-21.50)       29.19     4%
+
+  paired: lag-aware R over identified R (EKF): closer in 90/150, median 0.88 m (0.13-2.81)
+  paired: lag-aware out-and-back over loiter-exit: closer in 127/150, median 10.25 m (7.22-11.56)
+  paired: predictive over identified R (EKF)       closer in 98/150, median 1.84 m (1.04-2.88)
+  paired: predictive over lag-aware R (EKF)        closer in 71/150, median -0.49 m (-1.32-0.85)
+  paired: predictive over identified R (oracle)    closer in 98/150, median 2.52 m (1.09-4.71)
+  wrote ../figures/robust.png

@@ -1,0 +1,10 @@
+[15:49:49] python tune.py hold
+  OUT-LEG HOLD  (seed set 0, N=150, EKF; median / mean / 90th / max, m)
+
+  sigma      steady                       gusty                       
+  off         0.15/ 0.22/ 0.44/  4.07      1.34/ 2.49/ 5.86/ 26.11    
+  0.5 m/s     0.17/ 0.28/ 0.57/  4.11      1.28/ 2.41/ 4.66/ 19.26    
+  0.3 m/s     0.16/ 0.27/ 0.56/  4.11      1.34/ 2.46/ 5.82/ 19.26    
+  0.2 m/s     0.18/ 0.30/ 0.63/  4.11      1.29/ 2.34/ 4.51/ 18.75    
+
+  lowest mean (steady + gusty): sigma_hold = 0.2

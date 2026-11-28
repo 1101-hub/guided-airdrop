@@ -1,0 +1,10 @@
+  wind 0.00 m/s done
+  wind 0.57 m/s done
+  wind 1.14 m/s done
+  wind 1.71 m/s done
+  wind 2.29 m/s done
+  wind 2.86 m/s done
+  wind 3.43 m/s done
+  wind 4.00 m/s done
+wrote ../figures/mpc_vs_weave_design.png
+  median miss  weave 6.42 m   mpc 2.37 m

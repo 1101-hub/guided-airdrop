@@ -7,26 +7,32 @@
 import {
   glideState, turnRadius, minLoading, dubinsSolve, dubinsAll, dubinsSample,
   simulate, median, rng,
-} from './physics.js?v=12';
+} from './physics.js?v=13';
 import {
   ctx2d, clear, mapper, line, dot, cross, label, arrow,
   drawDrop, INK, INK3, LINE, PINK, BLUE, GRN, YEL,
-} from './draw.js?v=12';
+} from './draw.js?v=13';
+import { fly6, SIX_PARAMS } from './sixdof.js?v=13';
+import { MergedBrain, EkfBrain, FixedBrain, flyKin } from './brain.js?v=13';
 
 const CL = 0.80, CD = 0.27, BANK = 20, TARGET = [20, 10];
+const PURPLE = '#7C3AED';
 const $ = id => document.getElementById(id);
 const fmt = (v, n = 2) => v.toFixed(n);
 
-const MODE_COLOR = { none: PINK, ekf: BLUE, true: GRN };
+const MODE_COLOR = { none: PINK, ekf: BLUE, merged: PURPLE, true: GRN };
 const MODE_NAME = { none: 'no idea about the wind',
                     ekf: 'the wind worked out on board',
-                    true: 'the wind handed to it' };
+                    merged: 'my algorithm, which also learns the skid and looks ahead',
+                    true: 'the wind and a perfect compass handed to it' };
+const SHORT = { none: 'knowing nothing', ekf: 'with the first wind filter',
+                merged: 'with my algorithm', true: 'told the wind' };
 
 /* ------------------------------------------------------------ page state */
 const S = {
   // The paper's Figure 1 drop, so the page opens on the same flight.
-  wind: 2.0, dir: 90, height: 40, load: 1.2, bias: 10,
-  mode: 'ekf', straight: false,
+  wind: 2.0, dir: 90, height: 40, load: 1.2, bias: 12,
+  mode: 'ekf', straight: false, canopy: 'ideal',
   current: null, prev: null, lastDrop: null, attempts: [],
 };
 const windVec = () => {
@@ -42,11 +48,25 @@ function design(load = S.load) {
 const gDrop = ctx2d($('cDrop'));
 let anim = null;
 
-const runDrop = (mode, seed = 7) => simulate({
-  target: TARGET, windTrue: windVec(),
-  params: (d => ({ vh: d.vh, vz: d.vz, R: d.R }))(design()),
-  height0: S.height, mode, headingBiasDeg: S.bias, seed,
-});
+/* The real canopy is the paper's 6-DOF model at 1.2 kg/m^2 (sixdof.js); the
+   ideal one is the kinematic model at the chosen loading (physics.js). */
+const dropParams = () => (S.canopy === 'real' ? SIX_PARAMS : design());
+const makeBrain = (mode, wind) => (mode === 'ekf' ? new EkfBrain()
+  : mode === 'merged' ? new MergedBrain()
+  : new FixedBrain(mode === 'true' ? wind : [0, 0]));
+
+/* One drop with any brain on either canopy. The oracle ('true') also gets a
+   perfect compass, as in the paper. */
+function flyOne(mode, { windTrue, height0, bias, seed }) {
+  const base = { target: TARGET, windTrue, height0, seed };
+  if (S.canopy === 'real')
+    return fly6(makeBrain(mode, windTrue), { ...base, headingBiasDeg: mode === 'true' ? 0 : bias });
+  const d = design(), params = { vh: d.vh, vz: d.vz, R: d.R };
+  if (mode === 'merged') return flyKin(new MergedBrain(), { ...base, params, headingBiasDeg: bias });
+  return simulate({ ...base, params, mode, headingBiasDeg: bias });
+}
+const runDrop = (mode, seed = 7) =>
+  flyOne(mode, { windTrue: windVec(), height0: S.height, bias: S.bias, seed });
 
 function paint(frac) {
   drawDrop(gDrop, {
@@ -69,9 +89,9 @@ function animate() {
 /* One attempt. `record` files it in the history so the NEXT drop can show
    whether the change the judge made actually helped. */
 function refreshDrop({ animate: doAnim = false, record = false, race = false } = {}) {
-  const d = design();
+  const d = dropParams();
   const runs = race
-    ? ['none', 'ekf', 'true'].map(mo => ({ mode: mo, color: MODE_COLOR[mo], res: runDrop(mo) }))
+    ? ['none', 'ekf', 'merged', 'true'].map(mo => ({ mode: mo, color: MODE_COLOR[mo], res: runDrop(mo) }))
     : [{ mode: S.mode, color: MODE_COLOR[S.mode], res: runDrop(S.mode) }];
 
   // Compare against the last drop the user actually PRESSED, never against a
@@ -98,7 +118,7 @@ function refreshDrop({ animate: doAnim = false, record = false, race = false } =
   if (record && !race) {
     S.lastDrop = runs[0];
     S.attempts.push({ miss, mode: S.mode, wind: S.wind, load: S.load,
-                      height: S.height, bias: S.bias });
+                      height: S.height, bias: S.bias, canopy: S.canopy });
     if (S.attempts.length > 10) S.attempts.shift();
   }
   renderVerdict(race, miss);
@@ -109,15 +129,23 @@ function refreshDrop({ animate: doAnim = false, record = false, race = false } =
 const EXPLAIN = '<strong>Top:</strong> the drop as you would see it from the side. ' +
   '<strong>Bottom:</strong> the same flight from above, where the miss is honest ' +
   'in both directions. ';
+const canopyNote = () => (S.canopy === 'real'
+  ? ' The <strong>real canopy</strong> is a full 6-DOF model of a research parafoil at ' +
+    '1.2 kg/m²: it rolls into each turn and skids, so its path answers the brakes about ' +
+    `${fmt(1.39, 1)} s late. The weight slider does not apply to it. One drop can go ` +
+    'either way; press <strong>50 drops at once</strong> for a fair comparison.'
+  : '');
 
 function renderVerdict(race, miss) {
   const v = $('verdict');
   if (race) {
     v.className = 'verdict';
     v.innerHTML = `<span style="color:${PINK}">pink knows nothing</span> · ` +
-      `<span style="color:${BLUE}">blue estimates the wind</span> · ` +
-      `<span style="color:${GRN}">green is told the wind</span> — same conditions.`;
-    $('noteDrop').innerHTML = EXPLAIN + 'Three packages dropped under identical conditions.';
+      `<span style="color:${BLUE}">blue works the wind out</span> · ` +
+      `<span style="color:${PURPLE}">purple is my algorithm</span> · ` +
+      `<span style="color:${GRN}">green is told the wind</span>, all in the same conditions.`;
+    $('noteDrop').innerHTML = EXPLAIN + 'Four packages dropped under identical conditions.' +
+      canopyNote();
     return;
   }
   if (S.prev) {
@@ -135,7 +163,8 @@ function renderVerdict(race, miss) {
   }
   $('noteDrop').innerHTML = EXPLAIN +
     `Flying with <strong>${MODE_NAME[S.mode]}</strong>; the compass is ` +
-    `${S.bias > 0 ? '+' : ''}${S.bias}&deg; out, which the filter must work out too.`;
+    `${S.bias > 0 ? '+' : ''}${S.bias}&deg; out, which the filter must work out too.` +
+    canopyNote();
 }
 
 function renderAttempts() {
@@ -147,42 +176,45 @@ function renderAttempts() {
     const last = i === S.attempts.length - 1;
     return `<span class="pill${isBest ? ' best' : ''}${last ? ' now' : ''}" ` +
       `style="border-color:${MODE_COLOR[a.mode]}" ` +
-      `title="wind ${fmt(a.wind, 1)} m/s · loading ${fmt(a.load, 2)} · ` +
+      `title="${a.canopy} canopy · wind ${fmt(a.wind, 1)} m/s · ` +
+      `${a.canopy === 'real' ? '' : `loading ${fmt(a.load, 2)} · `}` +
       `height ${a.height} m · bias ${a.bias}°">${fmt(a.miss, 1)} m</span>`;
   }).join('');
 }
 
 function doMany() {
-  const d = design(), N = 50, r = rng(4242);
-  const res = { none: [], ekf: [] }, land = { none: [], ekf: [] };
+  // Ideal canopy: does working the wind out help at all? Real canopy: does the
+  // merged algorithm beat the first wind filter once the canopy turns late and skids?
+  const modes = S.canopy === 'real' ? ['ekf', 'merged'] : ['none', 'ekf'];
+  const N = 50, r = rng(4242);
+  const res = {}, land = {};
+  for (const mo of modes) { res[mo] = []; land[mo] = []; }
   for (let i = 0; i < N; i++) {
     const sp = r.uniform(0, Math.max(S.wind, 0.2) * 2), dn = r.uniform(0, 2 * Math.PI);
     const wt = [sp * Math.cos(dn), sp * Math.sin(dn)];
     const h = r.uniform(20, 60), hb = r.uniform(-12, 12);
-    for (const mo of ['none', 'ekf']) {
-      const out = simulate({
-        target: TARGET, windTrue: wt, params: { vh: d.vh, vz: d.vz, R: d.R },
-        height0: h, mode: mo, headingBiasDeg: hb, seed: i + 1,
-      });
+    for (const mo of modes) {
+      const out = flyOne(mo, { windTrue: wt, height0: h, bias: hb, seed: i + 1 });
       res[mo].push(out.miss); land[mo].push(out.landing);
     }
   }
   const g = gDrop; clear(g);
   const xs = [TARGET[0]], ys = [TARGET[1]];
-  for (const mo of ['none', 'ekf']) for (const p of land[mo]) { xs.push(p[0]); ys.push(p[1]); }
+  for (const mo of modes) for (const p of land[mo]) { xs.push(p[0]); ys.push(p[1]); }
   const m = mapper(g, xs, ys, 56);
-  for (const mo of ['none', 'ekf'])
+  for (const mo of modes)
     for (const p of land[mo]) dot(g, m.x(p[0]), m.y(p[1]), 4.5, MODE_COLOR[mo], '#fff');
   cross(g, m.x(TARGET[0]), m.y(TARGET[1]), 10, INK);
-  label(g, `${N} drops · random wind, height and compass bias`, 16, 24, INK3);
-  const mn = median(res.none), me = median(res.ekf);
-  $('roMiss').innerHTML = `<span style="color:${PINK}">${fmt(mn, 1)}</span>` +
-    `<span style="color:#8C877C"> / </span><span style="color:${BLUE}">${fmt(me, 1)}</span> m`;
+  label(g, `${N} drops · ${S.canopy} canopy · random wind, height and compass bias`, 16, 24, INK3);
+  const [a, b] = modes, ma = median(res[a]), mb = median(res[b]);
+  $('roMiss').innerHTML = `<span style="color:${MODE_COLOR[a]}">${fmt(ma, 1)}</span>` +
+    `<span style="color:#8C877C"> / </span>` +
+    `<span style="color:${MODE_COLOR[b]}">${fmt(mb, 1)}</span> m`;
   $('verdict').className = 'verdict';
   $('verdict').innerHTML = `Median over ${N} drops: ` +
-    `<strong style="color:${PINK}">${fmt(mn, 1)} m</strong> knowing nothing, ` +
-    `<strong style="color:${BLUE}">${fmt(me, 1)} m</strong> with the EKF.`;
-  $('noteDrop').textContent = 'Every dot is one package on the ground.';
+    `<strong style="color:${MODE_COLOR[a]}">${fmt(ma, 1)} m</strong> ${SHORT[a]}, ` +
+    `<strong style="color:${MODE_COLOR[b]}">${fmt(mb, 1)} m</strong> ${SHORT[b]}.`;
+  $('noteDrop').innerHTML = 'Every dot is one package on the ground.' + canopyNote();
   S.current = null; S.prev = null;
 }
 
@@ -207,7 +239,12 @@ function roundChuteRun() {
   let x = 0, y = 0, z = S.height, t = 0;
   const track = [];
   while (z > 0 && track.length < 40000) {
+    const zp = z;
     x += w[0] * dt; y += w[1] * dt; z -= d.vz * dt; t += dt;
+    if (z <= 0) {                     // interpolate touchdown to z = 0
+      const f = zp / (zp - z);
+      x -= (1 - f) * w[0] * dt; y -= (1 - f) * w[1] * dt; t -= (1 - f) * dt; z = 0;
+    }
     track.push([t, x, y, Math.max(z, 0), hd, 'drift']);
   }
   return { track, landing: [x, y], tTotal: t,
@@ -518,7 +555,8 @@ function syncLabels() {
   $('sL').value = S.load;             // keep both showing the same value
   $('vDir').textContent = `${S.dir}°`;
   $('vH').textContent = `${S.height} m`;
-  $('vL').textContent = `${fmt(S.load, 2)} kg/m²`;
+  $('vL').textContent = S.canopy === 'real' ? '1.20 kg/m² (real canopy)' : `${fmt(S.load, 2)} kg/m²`;
+  $('sL').disabled = S.canopy === 'real';
   $('vB').textContent = `${S.bias > 0 ? '+' : ''}${S.bias}°`;
 }
 function redrawAll() { drawLoad(); drawChart(); drawEkf(); drawScale(); paintGlide(1); }
@@ -535,6 +573,14 @@ $('modeSeg').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   S.mode = b.dataset.mode;
   [...$('modeSeg').children].forEach(x => x.setAttribute('aria-pressed', x === b));
+  refreshDrop();
+});
+$('canopySeg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  S.canopy = b.dataset.canopy;
+  [...$('canopySeg').children].forEach(x => x.setAttribute('aria-pressed', x === b));
+  S.prev = null; S.lastDrop = null;      // a different canopy is not a fair "last time"
+  syncLabels();
   refreshDrop();
 });
 $('obsSeg').addEventListener('click', e => {
@@ -563,9 +609,17 @@ window.addEventListener('pointerup', () => { DUB.drag = null; });
 fetch('design_grid.json').then(r => r.json()).then(j => { GRID = j; drawChart(); })
   .catch(() => drawChart());
 
+/* Links can open the drop already set up, e.g. the poster's QR code:
+   ?canopy=real&mode=merged   or   ?canopy=real&race=1   (then #sec-drop). */
+const Q = new URLSearchParams(location.search);
+if (['real', 'ideal'].includes(Q.get('canopy'))) S.canopy = Q.get('canopy');
+if (Q.get('mode') in MODE_COLOR) S.mode = Q.get('mode');
+[...$('canopySeg').children].forEach(x => x.setAttribute('aria-pressed', x.dataset.canopy === S.canopy));
+[...$('modeSeg').children].forEach(x => x.setAttribute('aria-pressed', x.dataset.mode === S.mode));
+
 syncLabels();
 drawDub();
 redrawAll();
 // Paint a finished drop straight away. Animating on load left the canvas
 // looking empty for three seconds, which read as "nothing is happening".
-refreshDrop();
+refreshDrop({ race: Q.get('race') === '1' });

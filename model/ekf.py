@@ -70,9 +70,16 @@ class WindEKF:
     def __init__(self, va0, wind0=(0.0, 0.0), bias0=0.0,
                  p_wind=4.0, p_va=0.5, p_bias=0.3,
                  q_wind=0.02, q_va=1e-4, q_bias=1e-6,
-                 r_gps=0.25, bias_limit=np.pi / 4):
+                 r_gps=0.25, bias_limit=np.pi / 4, init_first=True, p_wind_init=1.5,
+                 va_range=(0.6, 1.6)):
         # ---- state ------------------------------------------------------
         self.x = np.array([wind0[0], wind0[1], va0, bias0], dtype=float)
+        # Start the wind from the first GPS reading (see update) instead of
+        # from zero with a huge uncertainty. va_range bounds the airspeed to
+        # a band around the design value.
+        self.init_first = init_first
+        self.p_wind_init = p_wind_init
+        self.va_lim = (va_range[0] * va0, va_range[1] * va0) if va_range else (0.5, 30.0)
 
         # ---- covariance: how wrong we think we might be, squared --------
         # Wind starts very uncertain (we know nothing). Airspeed starts fairly
@@ -102,6 +109,23 @@ class WindEKF:
         """Measurement update from one GPS velocity reading."""
         self.predict(dt)
 
+        if self.init_first and self.n_updates == 0:
+            # First reading: wind = ground velocity - air velocity at the
+            # design airspeed and zero bias. What is still unknown is set by
+            # the bias and airspeed priors (about 1.5 m/s), not 4 m/s. Starting
+            # at zero with 4 m/s let a hard turn in the first second drive the
+            # linearised update to absurd states (wind 30 m/s, airspeed 22),
+            # with a covariance that then believed them.
+            va0, b0 = self.x[2], self.x[3]
+            th0 = heading_meas + b0
+            v = np.asarray(v_ground_meas, float)
+            self.x[0] = v[0] - va0 * np.cos(th0)
+            self.x[1] = v[1] - va0 * np.sin(th0)
+            self.P[0, 0] = self.P[1, 1] = self.p_wind_init ** 2
+            self.P[0, 1] = self.P[1, 0] = 0.0
+            self.n_updates += 1
+            return
+
         wx, wy, va, b = self.x
         th = heading_meas + b
         c, s = np.cos(th), np.sin(th)
@@ -124,7 +148,7 @@ class WindEKF:
         self.P = (I - K @ H) @ self.P @ (I - K @ H).T + K @ self.R @ K.T
 
         # Keep airspeed physical -- it cannot be negative or absurd
-        self.x[2] = float(np.clip(self.x[2], 0.5, 30.0))
+        self.x[2] = float(np.clip(self.x[2], *self.va_lim))
 
         # And keep the compass bias physical. On a straight leg a whole family
         # of (wind, airspeed, bias) fits the readings equally well, including

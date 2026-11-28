@@ -1,0 +1,13 @@
+   6/24 (612s)
+  12/24 (1320s)
+  18/24 (1815s)
+  24/24 (2335s)
+
+  MPC TUNING  (N=24, 2335s)
+  variant         median    mean    90th     <=5m  land m/s
+  weave             4.32    4.54    9.45      62%      4.70
+  mpc_base          2.14    2.54    4.25      96%      4.03
+  mpc_fast          1.04    2.06    3.86      96%      3.54
+  mpc_head          2.26    2.39    4.32      92%      3.27
+  mpc_fast_head     1.75    2.23    4.71      92%      3.33
+  optimal floor     0.00

@@ -1,24 +1,32 @@
 /* ===========================================================================
    trajectory.js — the bridge between the model and the room.
 
-   The paths shown in AR are not animations. They are the output of the same
-   simulate() the site and the paper use, run in the browser at load time with
-   the page's own default settings, so the AR reproduces the numbers already
-   quoted in the video: 23.87 m uncontrolled, 2.35 m with the filter.
+   The paths shown in AR are not animations. They are flights of the real
+   canopy (the paper's 6-DOF model, ../sixdof.js), computed in the browser at
+   load time: scene one steered with no idea of the wind, scene two flown by
+   my algorithm (../brain.js MergedBrain), on the same drop.
 
-   The only liberty taken is scale. A 40 m drop is compressed to 3 m so it
+   Which drop: test drop 66 of the paper's 150 (seed set 1), chosen by a rule
+   fixed before looking at the pictures. It is the drop whose two misses sit
+   closest to their typical (median) values over all 150 (12.88 m against a
+   median 11.53 m; 4.79 m against 4.20 m). Not a best case.
+
+   The only liberty taken is scale. The 23.7 m drop is compressed to 3 m so it
    fits indoors, uniformly in all three axes: squashing one axis more than
    another would change the shape of the trajectory, which is the one thing
    here that must stay honest. The height ruler states the compression.
    =========================================================================== */
-import { glideState, turnRadius, simulate } from '../physics.js?v=12';
+import { fly6 } from '../sixdof.js?v=13';
+import { MergedBrain, EkfBrain, FixedBrain } from '../brain.js?v=13';
 
-export const CL = 0.80, CD = 0.27, BANK = 20;
 export const TARGET = [20, 10];
-export const SETTINGS = { wind: 1.6, dir: 45, height: 40, load: 1.2, bias: 6, seed: 7 };
+export const SETTINGS = {
+  wind: [2.4467897833897294, 1.0017508412260157],   // m/s east, north
+  height: 23.719679706489135, bias: 11.11636120175364, seed: 10073,
+};
 
-export const REAL_H = 40;          // metres, the modelled release height
-export const ROOM_H = 3.0;         // metres of actual room it is shown in
+export const REAL_H = SETTINGS.height;   // metres, the modelled release height
+export const ROOM_H = 3.0;               // metres of actual room it is shown in
 export const SCALE = ROOM_H / REAL_H;
 
 /* ---------------------------------------------------------------------------
@@ -49,45 +57,31 @@ const D = Math.PI / 180;
 const APPROACH = Math.atan2(TARGET[1], TARGET[0]);
 
 export const SCENES = {
-  /* Side-on. The uncontrolled drop wanders nearly 6 m along its own line of
-     travel, which no classroom reliably has in front of the viewer; turned
-     broadside it needs that span in *sightline* instead, which costs nothing.
-     A profile view is also the better way to read an arc. */
-  miss: { theta: -APPROACH, anchorX: -1.19, anchorZ: -2.35, mode: 'none' },
+  /* Side-on. The flight with no idea of the wind spans 4.5 m in the room,
+     which no classroom reliably has along the viewer's line of sight; turned
+     broadside it needs that span across the view instead. Shifted so all of
+     it sits at least 0.8 m in front of the viewer, centred left to right. */
+  miss: { theta: -APPROACH, anchorX: 0.58, anchorZ: -1.84, mode: 'none' },
 
-  /* This scene shows two routes at once, and they pass on opposite sides of
-     the target — which the target has to sit at the viewer's feet. So some of
-     it is behind them no matter how it is turned; the only question is which
-     part. Every rotation was swept and scored, and the honest trade is:
-
-       balanced         76% / 76% visible, lands 1.50 m away
-       ghost first      70% / 100%,        lands 1.48 m away
-       this one        100% /  64%,        lands 0.87 m away
-
-     The new route is the one that has to be followed end to end, and the
-     landing is the beat the scene exists for, so both are kept whole. What
-     falls behind the viewer is the far tail of the OLD route — after it has
-     already visibly diverged — and the card carries its number anyway. */
-  hit:  { theta: 117 * D, anchorX: 0, anchorZ: -0.70, mode: 'ekf' },
+  /* Two routes at once, with the target 0.7 m in front of the viewer's feet.
+     Every rotation was swept: this one keeps all of my algorithm's route in
+     front of the viewer (and 74% of scene one's, shown dashed) and lands it
+     1.3 m from them. The route that has to be followed end to end is the one
+     kept whole. */
+  hit:  { theta: 147 * D, anchorX: 0, anchorZ: -0.70, mode: 'merged' },
 };
 
 /* ------------------------------------------------------------- the model */
-function design() {
-  const g = glideState(SETTINGS.load, 1.0, CL, CD);
-  return { vh: g.vh, vz: g.vz, R: turnRadius(g.vh, BANK) };
-}
+export function windVector() { return SETTINGS.wind; }
 
-export function windVector() {
-  const a = SETTINGS.dir * D;
-  return [SETTINGS.wind * Math.cos(a), SETTINGS.wind * Math.sin(a)];
-}
-
-/** Run one drop. `mode` is 'none' (no wind knowledge) or 'ekf' (worked out). */
+/** Run one drop of the real canopy. `mode` is 'none' (steers with no idea of
+    the wind), 'merged' (my algorithm) or 'ekf' (the simple wind filter). */
 export function runDrop(mode) {
-  return simulate({
-    target: TARGET, windTrue: windVector(), params: design(),
-    height0: SETTINGS.height, mode, headingBiasDeg: SETTINGS.bias,
-    seed: SETTINGS.seed,
+  const brain = mode === 'merged' ? new MergedBrain()
+    : mode === 'ekf' ? new EkfBrain() : new FixedBrain([0, 0]);
+  return fly6(brain, {
+    target: TARGET, windTrue: windVector(), height0: SETTINGS.height,
+    headingBiasDeg: SETTINGS.bias, seed: SETTINGS.seed,
   });
 }
 

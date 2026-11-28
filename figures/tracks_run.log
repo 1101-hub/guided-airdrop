@@ -1,0 +1,5 @@
+[16:10:52] python tracks.py
+  none  median miss 36.03 m   (each: 63.4 37.4 61.6 40.7 25.5 30.5 34.7 3.9)
+  ekf   median miss 0.04 m   (each: 0.3 0.0 0.0 0.0 0.0 0.3 1.2 0.0)
+  conditions: wind 2.9 2.2 2.7 1.9 2.9 2.4 2.0 1.7 m/s, release 54 50 53 55 34 47 43 43 m
+  wrote ../figures/fig1a_no_estimate.png, ../figures/fig1b_ekf_estimate.png

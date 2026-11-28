@@ -1,0 +1,50 @@
+[16:35:47] python montecarlo.py 150 1
+   25/150  (12s)
+   50/150  (20s)
+   75/150  (27s)
+  100/150  (34s)
+  125/150  (42s)
+  150/150  (48s)
+
+  RESULTS  (N=150, seed set 1, steady wind, 48s)
+  config                   median (95% CI)        mean +/- SE    90th      <=5m   
+  No-estimate               9.98 ( 7.24-13.57)      16.63 +/- 1.42    45.86    33%
+  EKF, original weave       0.98 ( 0.71- 2.05)       3.32 +/- 0.31     9.85    66%
+  EKF                       0.15 ( 0.13- 0.17)       0.29 +/- 0.07     0.44    99%
+  EKF, no hold              0.13 ( 0.10- 0.15)       0.21 +/- 0.02     0.44   100%
+  True wind, biased compass  0.27 ( 0.21- 0.33)       0.68 +/- 0.08     2.15   100%
+  Oracle                    0.05 ( 0.03- 0.07)       0.10 +/- 0.01     0.25   100%
+  MPC                       0.14 ( 0.13- 0.16)       0.23 +/- 0.02     0.44   100%
+  Loiter-exit               1.02 ( 0.82- 1.30)       5.29 +/- 0.60    18.71    71%
+  Optimal                   0.00 ( 0.00- 0.00)       0.00 +/- 0.00     0.00   100%
+
+  90th percentile with 95% bootstrap CI (20,000 resamples)
+  90th CI  No-estimate               45.86 (37.73-48.61)
+  90th CI  EKF, original weave        9.85 ( 7.90-10.65)
+  90th CI  EKF                        0.44 ( 0.37- 0.51)
+  90th CI  EKF, no hold               0.44 ( 0.35- 0.56)
+  90th CI  True wind, biased compass   2.15 ( 1.47- 2.61)
+  90th CI  Oracle                     0.25 ( 0.20- 0.36)
+  90th CI  MPC                        0.44 ( 0.35- 0.59)
+  90th CI  Loiter-exit               18.71 (15.00-20.78)
+  90th CI  Optimal                    0.00 ( 0.00- 0.00)
+
+  paired: EKF over no-estimate                   closer in 147/150, median reduction 9.65 m (95% CI 6.93-13.38)
+  paired: out-and-back over original weave       closer in 129/150, median reduction 0.75 m (95% CI 0.50-1.74)
+  paired: out-and-back over MPC                  closer in  72/150, median reduction -0.01 m (95% CI -0.03-0.02)
+  paired: out-and-back over loiter-exit          closer in 144/150, median reduction 0.83 m (95% CI 0.62-1.16)
+  paired: oracle over EKF (cost of estimating)   closer in 107/150, median reduction 0.07 m (95% CI 0.04-0.11)
+  paired: hold over no hold                      closer in  71/150, median reduction -0.01 m (95% CI -0.06-0.02)
+  EKF wind-estimate error at touchdown: median 0.068 m/s (0.060-0.075)
+  EKF largest misses: 8.44 m (release 20.1 m), 5.71 m (release 23.6 m)
+  loiter-exit: 43 misses beyond 5 m, all with W < 1.96 m/s; median miss 11.51 m below 0.5 m/s (19 drops), 0.96 m above
+
+  --- LaTeX (tab:results) ---
+  No-estimate          & $9.98$ ($7.24$--$13.57$) & $16.63 \pm 1.42$ & $45.86$ \\
+  EKF, original weave  & $0.98$ ($0.71$--$2.05$) & $3.32 \pm 0.31$ & $9.85$ \\
+  EKF                  & $0.15$ ($0.13$--$0.17$) & $0.29 \pm 0.07$ & $0.44$ \\
+  EKF, no hold         & $0.13$ ($0.10$--$0.15$) & $0.21 \pm 0.02$ & $0.44$ \\
+  True wind, biased compass & $0.27$ ($0.21$--$0.33$) & $0.68 \pm 0.08$ & $2.15$ \\
+  Oracle               & $0.05$ ($0.03$--$0.07$) & $0.10 \pm 0.01$ & $0.25$ \\
+  MPC                  & $0.14$ ($0.13$--$0.16$) & $0.23 \pm 0.02$ & $0.44$ \\
+  Loiter-exit          & $1.02$ ($0.82$--$1.30$) & $5.29 \pm 0.60$ & $18.71$ \\

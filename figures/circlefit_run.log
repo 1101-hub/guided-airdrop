@@ -1,0 +1,39 @@
+  wrote ../figures/circle_fit.png
+  this flight: circle centre (1.60, 0.92) vs true wind (1.60, 0.90); radius 4.53 vs airspeed 4.52
+    25/100
+    50/100
+    75/100
+   100/100
+
+  STEADY WIND, compass bias +/-12 deg  (N=100)
+  weave, compass + EKF       median  0.23 m   mean  0.36 m   90th  0.63 m   within 5 m 100%
+  weave, GPS only (circle)   median  0.48 m   mean  0.80 m   90th  1.75 m   within 5 m  99%
+    paired: GPS-only lands closer in 27/100, median change +0.20 m
+  mpc, compass + EKF         median  0.27 m   mean  0.43 m   90th  0.95 m   within 5 m 100%
+  mpc, GPS only (circle)     median  0.56 m   mean  1.78 m   90th  5.33 m   within 5 m  89%
+    paired: GPS-only lands closer in 31/100, median change +0.26 m
+  wind-estimate error at touchdown, compass + EKF      median 0.100 m/s   90th 0.193 m/s
+  wind-estimate error at touchdown, GPS only (circle)  median 0.208 m/s   90th 0.751 m/s
+    25/100
+    50/100
+    75/100
+   100/100
+
+  SHEARED + GUSTING WIND, compass bias +/-12 deg  (N=100)
+  weave, compass + EKF       median  1.24 m   mean  2.09 m   90th  4.25 m   within 5 m  93%
+  weave, GPS only (circle)   median  1.48 m   mean  3.49 m   90th  7.91 m   within 5 m  78%
+    paired: GPS-only lands closer in 43/100, median change +0.17 m
+  mpc, compass + EKF         median  1.62 m   mean  2.15 m   90th  4.04 m   within 5 m  93%
+  mpc, GPS only (circle)     median  1.95 m   mean  4.05 m   90th 11.63 m   within 5 m  74%
+    paired: GPS-only lands closer in 37/100, median change +0.34 m
+    25/100
+    50/100
+    75/100
+   100/100
+
+  STEADY WIND, compass bias +/-30 deg  (N=100)
+  weave, compass + EKF       median  0.22 m   mean  0.33 m   90th  0.53 m   within 5 m 100%
+  weave, GPS only (circle)   median  0.48 m   mean  0.80 m   90th  1.75 m   within 5 m  99%
+    paired: GPS-only lands closer in 26/100, median change +0.29 m
+  wind-estimate error at touchdown, compass + EKF      median 0.112 m/s   90th 0.202 m/s
+  wind-estimate error at touchdown, GPS only (circle)  median 0.208 m/s   90th 0.751 m/s

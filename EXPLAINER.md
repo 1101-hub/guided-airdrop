@@ -560,20 +560,25 @@ of Part 10 on drops that were not used to tune it.
 
 | Guidance knows… | Median miss | Within 5 m |
 |---|---|---|
-| Nothing (assumes still air) | 10.98 m | 28% |
-| **Wind estimated by the EKF** | **0.53 m** | **95%** |
-| The true wind (idealised) | 0.49 m | 98% |
+| Nothing (assumes still air) | 9.98 m | 33% |
+| **Wind estimated by the EKF** | **0.15 m** | **99%** |
+| The true wind, but a compass that is up to 12° out | 0.27 m | 100% |
+| The true wind *and* the true heading (the oracle) | 0.05 m | 100% |
 
-**The filter does as well as knowing the true wind.** "True wind" here still steers by a compass that
-is up to 12° out; the filter works out that bias as well as the wind. An earlier version of this
-project, flown by the original weave, found the filter slightly *beating* true wind; with the
-corrected guidance the two are statistically indistinguishable.
+**Working out the wind costs 7 cm.** The oracle, handed everything the filter has to guess, lands
+0.07 m closer (paired, 95% CI 0.04–0.11 m). Being handed the true wind but not the compass error is
+*worse* than estimating both: the filter works out the compass bias too, and knowing the heading turns
+out to matter as much as knowing the wind.
 
-Without any wind estimate the miss is far worse than it was with the original weave (90th percentile
-42 m): the out-and-back leg of Part 10 meets the unknown wind in opposite directions on the way out
-and the way back. The filter is no longer an improvement. It is essential.
+Without any wind estimate the miss is far worse (90th percentile 46 m): the out-and-back leg of
+Part 10 meets the unknown wind in opposite directions on the way out and the way back. The filter is
+not an improvement. It is essential.
 
-Wind estimated to a median error of **0.10 m/s**, from a GPS and a compass.
+Wind estimated to a median error of **0.068 m/s**, from a GPS and a compass.
+
+> **These numbers replace an earlier 0.53 m.** The oracle row was added in November 2026 precisely
+> because it should always win. In the earlier code it did not — which exposed four bugs. Part 12
+> tells that story.
 
 ---
 
@@ -605,7 +610,9 @@ loading needed to beat wind W    ∝  W²
 therefore best achievable R      ∝  W²
 ```
 
-**Accuracy is capped by the square of the wind speed you design for.**
+**Accuracy is capped, roughly, by the square of the wind speed you design for.** "Roughly" because
+miss distance is about 0.05–0.07 turn radii only above a floor of about 0.15 m set by the sensors;
+light canopies with tiny turn radii hit that floor instead (`collapse.py`).
 
 Designing for 4 m/s instead of 3 m/s nearly doubles your turn radius — and therefore your miss
 distance — on *every* drop, including the calm ones.
@@ -768,29 +775,29 @@ Two candidates, flown on identical conditions:
      gate gives it room.
 
 Neither change helps alone. On `spiral.py`'s fresh drops, with the gate but the orbit kept the
-median miss is 5.4 m; with out-and-back but no gate, 3.2 m. Together they are now the flight
-controller (`guidance.OutAndBackGuidance`, the default in `sim.py` and on the live page). The
-paper's results:
+median miss is 5.37 m; with out-and-back but no gate, 0.74 m — against 0.16 m with both. Together
+they are the flight controller (`guidance.OutAndBackGuidance`, the default in `sim.py` and on the
+live page). The paper's results:
 
 | 150 drops not used for tuning | Median miss (95% CI) | 90th percentile | Within 5 m |
 |---|---|---|---|
-| Steady wind: original weave | 4.29 m (3.21–4.72) | 10.02 m | 62% |
-| Steady wind: MPC | 1.49 m (1.14–2.08) | 4.39 m | 92% |
-| **Steady wind: out-and-back weave** | **0.53 m (0.41–0.67)** | **3.19 m** | **95%** |
-| Gusts and shear: original weave | 5.02 m (3.97–5.97) | 11.65 m | 50% |
-| Gusts and shear: MPC | 2.86 m (2.55–3.54) | 8.59 m | 75% |
-| **Gusts and shear: out-and-back weave** | **1.57 m (1.28–2.01)** | **6.18 m** | **85%** |
+| Steady wind: original weave | 0.98 m (0.71–2.05) | 9.85 m | 66% |
+| Steady wind: textbook loiter-exit | 1.02 m (0.82–1.30) | 18.71 m | 71% |
+| Steady wind: MPC | 0.14 m (0.13–0.16) | 0.44 m | 100% |
+| **Steady wind: out-and-back weave** | **0.15 m (0.13–0.17)** | **0.44 m** | **99%** |
+| Gusts and shear: original weave | 5.71 m (4.38–6.50) | 10.97 m | 47% |
+| Gusts and shear: loiter-exit | 5.16 m (3.60–7.99) | 15.23 m | 50% |
+| Gusts and shear: MPC | 1.86 m (1.39–2.17) | 5.04 m | 89% |
+| **Gusts and shear: out-and-back weave** | **1.38 m (1.13–1.59)** | **4.83 m** | **90%** |
 
-The gate size and the `2/π` threshold were chosen on one set of 150 drops (`montecarlo.py` seed 0);
-this table is a different set (seed 1), so it is a fair test. On the tuning set the picture is the
-same (median 0.61 m in steady wind), except that MPC keeps a slightly better tail there: 98% within
-5 m against 95% in steady wind, and a 7.7 m against 8.7 m 90th percentile in gusts. Every run uses
-the guarded filter described in Part 11.
+Every setting was chosen on one set of 150 drops (`montecarlo.py` seed 0, recorded by `tune.py`);
+this table is a different set (seed 1), so it is a fair test. Out-and-back and MPC are level in
+steady wind; in gusts out-and-back lands closer in 89 of 150 drops (median 0.37 m).
 
 The out-and-back weave costs one Dubins solve and one `arccos` per step, about an eighth of MPC's
 computation in this simulator, which is small enough for the ESP32. Flown with the compass-free
-circle filter instead of the EKF, it does better still in steady wind: median 0.43 m, 90th
-percentile 2.24 m.
+circle filter instead of the EKF it is worse: median 0.58 m against 0.16 m in steady wind on the
+same drops. The compass earns its place.
 
 ![The weave proof: the spiral, the drift, the fix](figures/spiral.png)
 
@@ -873,7 +880,203 @@ Holding the bias estimate within ±45°, as `ekf.py` already does for airspeed, 
 and in steady wind it did not change a single drop flown by either weave. It is now part of
 `ekf.py`.
 
+Since the filter now starts its wind estimate from the first GPS reading (Part 12), it no longer
+reaches the reversed solution at all: with or without the guard, no gusty drop misses by 50 m. The
+guard is kept because it costs nothing.
+
 ![How well the wind can be known](figures/windbound.png)
+
+---
+
+# Part 12 — Checking the checker
+
+Every number in Parts 7 and 10 looked reasonable. The check that broke them was one added on
+purpose to be impossible to fail: an **oracle**, handed the true wind *and* an unbiased compass. It
+knows everything the filter has to guess, so it must land at least as close. It landed further away.
+
+Chasing that found four bugs, each now pinned by a test in `tests/test_model.py`:
+
+1. **The compass correction had the wrong sign.** The filter models the air direction as
+   `measured heading + b`, so its `b` settles on *minus* the compass error. The simulator subtracted
+   it again: a 10° compass error became 19°. Every filter result had been flown with it.
+2. **Touchdown was measured one step late.** The loop stopped at the first step below the ground,
+   adding up to 0.25 m of travel — as big as the misses being measured. Now interpolated to the
+   ground.
+3. **Raw compass readings went straight into the guidance.** The weave flips direction when its
+   heading error passes `α`; with fresh 3° noise every step, that test fires early, the sweeps come
+   out narrow, and the oracle landed 0.4 m short on average. A real vehicle fuses its compass with a
+   gyro first; so does the simulator now, and the oracle's median fell to 0.05 m.
+4. **The filter could diverge.** Starting from "no wind, very uncertain", a hard turn in the first
+   second could drive it to a 30 m/s wind it then believed. It now starts from the first reading.
+
+A fifth problem was structural: in gusts, a vehicle that happened to fly straight after release
+could learn a fast airspeed instead of a tailwind, fly 100 m downwind on its out-leg and never get
+back. A rule to circle until the wind is known was added for it, chosen on the tuning drops. On the
+fresh drops it made **no measurable difference** — the fix to bug 4 had already removed most of the
+problem — and it costs a little on very low releases. That result is reported, not hidden: it was
+fixed in advance, so it stays.
+
+---
+
+# Part 13 — What the model assumes, and what happens when it is wrong
+
+The simulation turns the parafoil the instant the guidance asks. A real canopy does not. Two tests:
+
+**A turn delay** (`robust.py`). Delay every turn by a first-order lag τ:
+
+| τ | Out-and-back | Out-and-back, lag-aware | MPC | Loiter-exit |
+|---|---|---|---|---|
+| 0 s | 0.15 m | 0.15 m | 0.14 m | 1.02 m |
+| 0.5 s | 2.83 m | **0.37 m** | 0.62 m | 6.60 m |
+| 1.0 s | 7.06 m | **0.90 m** | 3.28 m | 13.30 m |
+
+The out-and-back law turns back at the last moment its budget allows; a lagging turn carries it on
+outward and it comes round short. One fix is to tell it a turn costs more: use `R + ½ v τ`. That
+works on the median, but the ½ had to be tuned, and the worst drops stay bad.
+
+**The better fix: decide from where you will be.** A canopy keeps doing what it is doing for about
+one lag after any new command. So the guidance should not decide from where the parafoil *is*, but
+from where it *will be* one lag from now — predicted from the flight path's current turn rate,
+which relaxes toward the last command:
+
+```
+turn rate(t) = last command + (turn rate now − last command) · e^(−t/τ)
+```
+
+Integrate that for `τ` seconds (plus the wind drift), and hand the guidance the predicted position,
+heading and height. This is a **Smith predictor** (O. J. M. Smith, 1957), the standard way to control
+a system with a delay. Its only input is `τ`, measured once by commanding a turn and timing the
+response. On the 150 untuned drops:
+
+| τ | Out-and-back | Lag-aware `R` (tuned) | **Predictive** | MPC |
+|---|---|---|---|---|
+| 0.5 s | 2.83 m | 0.37 m | **0.34 m** | 0.62 m |
+| 1.0 s | 7.06 m | 0.90 m | **0.81 m** | 3.28 m |
+| 1.0 s, 90th percentile | 10.09 m | 7.65 m | **1.49 m** | 8.14 m |
+
+Same median as the tuned fix, a fifth of its worst-case spread, nothing tuned, and closer than MPC
+in 122 of 150 drops at a 1 s lag. Two honest limits: MPC could also be given the lag in its own
+model (not tried here), and the prediction must use the *flight path's* turn rate, not the compass:
+on a skidding canopy the nose turns first and would mislead it.
+
+**A real airframe** (`sixdof.py`). A six-degree-of-freedom model of the Naval Postgraduate School's
+Snowflake, with the coefficients published by Slegers & Yakimenko (2009), scaled to this project's
+wing loading. It turns by *skidding* — 30° of sideslip, 5° of bank — so its flight path lags its yaw
+by 1.39 s, and it sinks 15% faster in turns. The predictive law improves its median miss from
+11.2 m to 8.9 m (6.7 m if handed the true wind); the textbook pattern misses by 20 m. Here the
+limit is the filter, whose model assumes the parafoil travels where it points — a 30° skid breaks
+that.
+
+So the first job for hardware is to measure the canopy's turn delay, and fly the predictive law
+with it. If the canopy skids, the filter also needs a sideslip term: Part 14 adds it.
+
+![Miss distance against turn delay](figures/robust.png)
+
+---
+
+# Part 14 — The merged algorithm
+
+Part 13 found two ways a real canopy differs from the simple model. One is in **time**: the flight
+path answers a command 1.39 s late. The predictive law handles that. The other is in **angle**: in
+a turn the canopy skids, so the air meets it up to 30° off its nose. It does not fly where it
+points, and the Kalman filter of Part 6 assumes it does.
+
+## Teaching the filter that the canopy skids
+
+The filter's measurement model was
+
+```
+GPS velocity = airspeed × (direction the nose points, corrected for compass bias) + wind
+```
+
+A skidding canopy moves along a direction that differs from its nose, and the difference grows with
+how hard it is turning. So replace the direction with
+
+```
+direction of travel = compass heading + bias + k × turn rate
+```
+
+and make `k` one more unknown in the filter, next to the wind, the airspeed and the bias. Nothing
+new has to be measured: the turn rate comes from the compass and gyro the filter already reads. The
+guidance then steers on the estimated direction of travel, not on the nose.
+
+**Can the filter actually find `k`?** This is the observability question of Part 6 again. On a
+straight line the turn rate is zero, so `k` has no effect and cannot be seen. In a turn at one
+steady rate, `k × turn rate` is a fixed offset, and the bias can absorb it. The two only come apart
+when the turn rate *changes*. A left turn gives an offset of `bias + k × rate`; a right turn gives
+`bias − k × rate`; the difference is `k`. The weave turns left and right all the time, so once
+again the manoeuvre that burns height is the one that reveals the unknown.
+
+## Gusts: two filters and Bayes' rule
+
+The wind model's gusts are an **Ornstein–Uhlenbeck process**: a random push that is pulled back
+toward zero, so a gust lasts a couple of seconds and fades. That has a useful consequence. If a gust
+`g` is blowing now, the best guess for later is `g × e^(−s/τ)`, decaying with time `s`. Averaged over
+the time left to fly, `T`:
+
+```
+planning wind = mean wind + g × τ (1 − e^(−T/τ)) / T
+```
+
+High up, with a long time to go, the gust is mostly ignored; near the ground it counts in full.
+
+A filter can track the gust as a state of its own. But on the tuning drops, a filter that always did
+this got *worse* in steady air: it mistook GPS noise for gusts. So the merged algorithm runs **two**
+filters at once, one that assumes steady air and one that tracks gusts, and lets the data decide.
+Each filter predicts the next GPS reading; Bayes' rule turns how well each one predicts into a
+weight, with a memory of about five seconds. In steady air the steady filter wins; in gusts the
+gust filter wins. This is a **multiple-model adaptive estimator** (Magill, 1965).
+
+## The whole loop
+
+Every 0.05 s:
+
+1. **Sense:** read GPS velocity and the gyro-fused compass heading.
+2. **Estimate:** update both filters (wind, gust, airspeed, bias, skid `k`).
+3. **Adapt:** weight them by how well each predicted the reading.
+4. **Forecast:** work out the planning wind (the gust fading over the time to go) and the
+   direction of travel.
+5. **Predict:** move the state one turn lag ahead (the Smith predictor of Part 13).
+6. **Plan:** the out-and-back law decides the turn.
+
+## Did it work?
+
+Settings were chosen on the tuning drops; these are the 150 untouched ones (`merged.py`):
+
+| 6-DOF airframe | Steady wind | Gusts + shear |
+|---|---|---|
+| Filter + predictive law (Part 13) | 8.88 m | 9.63 m |
+| Skid-aware filter + predictive law | 4.71 m | 6.29 m |
+| **Merged algorithm** | **4.49 m** | **5.32 m** |
+| True wind, but steering on the nose | 6.68 m | 7.70 m |
+
+It lands closer than before in 110 of the 150 drops. A second set of 150 untouched drops agrees
+(8.37 → 2.97 m). In the typical drop it even beats being handed the true wind: knowing the wind is
+not enough if you do not know which way you are moving through it. (The true-wind version's worst
+drops are still better: 90th percentile 10.38 m against 11.91 m.)
+
+Three checks that it is real rather than lucky:
+
+- **The two fixes need each other.** The skid filter alone, without the predictive law, gives
+  10.94 m, almost no better than nothing; together they give 4.71 m.
+- **The sign of `k` matters.** Hold `k` at the reversed value and the miss jumps to 13.45 m.
+- **It does no harm where there is no skid.** On the simple model it lands at 0.17 m against 0.15 m
+  in steady wind, and trims the worst gusty drops (90th percentile 4.83 → 3.91 m).
+
+And the honest limits:
+
+- The 30° skid comes from published coefficients, not from a real flight.
+- The `k` the filter learns depends on how much the turn rate is smoothed, so it is an effective
+  number rather than a direct measurement of sideslip.
+- The gust part helps mostly in the worst drops, not the typical one.
+- The airframe still misses by 4–5 m, against 0.17 m on the simple model.
+
+As far as a literature search found, published parafoil wind filters treat sideslip as small; a
+filter that learns the skid per unit turn rate in flight was not found. That is the new piece. The
+pieces it is built from — the Kalman filter, the gust model, the bank of filters, the Smith
+predictor — are all decades old.
+
+![The merged algorithm](figures/merged.png)
 
 ---
 
@@ -905,4 +1108,12 @@ and in steady wind it did not change a single drop flown by either weave. It is 
 | **Gate** | A point 3 turn radii short of the target, where the straight final approach begins |
 | **Fisher information** | How strongly the measurements change when an unknown changes |
 | **Cramér–Rao bound** | The smallest error any unbiased estimator can reach: the inverse of the Fisher information |
+| **Oracle** | A version of the system handed the true answers. It must always win; if it does not, something is broken |
+| **Turn lag** | The delay between commanding a turn and the parafoil's path actually curving |
+| **Sideslip** | The angle between where the canopy points and where it moves through the air |
+| **Skid coefficient k** | Sideslip per unit turn rate, in seconds. Learned in flight by the merged algorithm's filter |
+| **Ornstein–Uhlenbeck process** | Random noise that is pulled back toward zero: a gust that fades over a few seconds |
+| **Multiple-model estimator** | Several filters, each assuming something different, weighted by Bayes' rule on how well each predicts |
+| **Smith predictor** | Controlling a delayed system by deciding from the state predicted one delay ahead |
+| **6-DOF** | Six degrees of freedom: a model that tracks rotation (roll, pitch, yaw) as well as position |
 | **JPADS** | The military guided-airdrop systems this is a cheap answer to |

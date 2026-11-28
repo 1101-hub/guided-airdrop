@@ -1,0 +1,21 @@
+SYMMETRIC wind error, EKF on -- CARP (centre on the mean) is best:
+  symmetric  mean wind 2.7 m/s, height 28 m, V*t = 83 m, EKF on
+  carp margin 83 m   robust worst-case margin 45 m
+    naive    median  3.85 m   mean  4.92 m   90th 10.53 m   miss>5m  36%
+    carp     median  2.80 m   mean  3.82 m   90th  9.06 m   miss>5m  31%
+    robust   median  3.36 m   mean  4.08 m   90th  8.47 m   miss>5m  34%
+
+SKEWED gusts, EKF on -- the filter cancels bulk wind, so CARP still wins:
+  gusting   mean wind 2.5 m/s, height 28 m, V*t = 83 m, EKF on
+  carp margin 83 m   robust worst-case margin 51 m
+    naive    median  6.33 m   mean  7.23 m   90th 14.86 m   miss>5m  60%
+    carp     median  2.95 m   mean  3.99 m   90th  8.23 m   miss>5m  35%
+    robust   median  3.40 m   mean  4.12 m   90th  8.69 m   miss>5m  39%
+
+SKEWED gusts, OPEN-LOOP on a forecast (no EKF) -- robust min-max earns it:
+  gusting   mean wind 2.5 m/s, height 28 m, V*t = 83 m, EKF OFF
+  carp margin 83 m   robust worst-case margin 51 m
+    naive    median 24.89 m   mean 32.26 m   90th 56.31 m   miss>5m 100%
+    carp     median  4.41 m   mean  8.53 m   90th 21.88 m   miss>5m  46%
+    robust   median  5.83 m   mean  7.85 m   90th 17.03 m   miss>5m  57%
+  wrote ../figures/release_point.png

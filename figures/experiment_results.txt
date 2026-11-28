@@ -1,0 +1,92 @@
+  trial  1/40  W=2.0 h=22  none  15.9  weave   6.0  mpc   3.0  opt 0.00
+  trial  2/40  W=2.6 h=44  none  32.8  weave   0.8  mpc   1.1  opt 0.00
+  trial  3/40  W=1.7 h=53  none  14.5  weave   7.0  mpc   4.7  opt 0.00
+  trial  4/40  W=2.7 h=49  none  20.2  weave  10.3  mpc   1.3  opt 0.00
+  trial  5/40  W=2.8 h=32  none  22.7  weave   6.3  mpc   0.1  opt 0.00
+  trial  6/40  W=0.1 h=47  none   1.7  weave   1.0  mpc   0.8  opt 0.00
+  trial  7/40  W=2.0 h=60  none  16.2  weave   4.2  mpc  11.1  opt 0.00
+  trial  8/40  W=2.2 h=48  none  26.8  weave   2.0  mpc   1.9  opt 0.00
+  trial  9/40  W=0.4 h=41  none   4.4  weave   1.8  mpc   2.9  opt 0.00
+  trial 10/40  W=1.6 h=57  none  12.9  weave   2.0  mpc   0.3  opt 0.00
+  trial 11/40  W=1.8 h=44  none  14.6  weave   1.9  mpc   0.9  opt 0.00
+  trial 12/40  W=1.3 h=29  none  10.3  weave   1.3  mpc   0.2  opt 0.00
+  trial 13/40  W=0.3 h=51  none   2.0  weave   3.3  mpc   1.4  opt 0.00
+  trial 14/40  W=2.8 h=33  none  30.9  weave   3.3  mpc   2.6  opt 0.00
+  trial 15/40  W=1.4 h=29  none   6.3  weave   6.8  mpc   3.7  opt 0.00
+  trial 16/40  W=1.3 h=24  none   6.4  weave   0.6  mpc   2.3  opt 0.00
+  trial 17/40  W=1.0 h=28  none   4.3  weave   5.2  mpc   3.7  opt 0.00
+  trial 18/40  W=1.2 h=45  none  13.5  weave   4.5  mpc   3.9  opt 0.00
+  trial 19/40  W=1.4 h=40  none  11.9  weave   4.7  mpc   0.3  opt 0.00
+  trial 20/40  W=2.0 h=58  none  22.2  weave  11.1  mpc   1.2  opt 0.00
+  trial 21/40  W=2.4 h=41  none  18.3  weave  10.4  mpc   2.0  opt 0.00
+  trial 22/40  W=1.3 h=48  none  21.1  weave   2.1  mpc   4.4  opt 0.00
+  trial 23/40  W=0.4 h=57  none   0.4  weave   4.9  mpc   3.7  opt 0.00
+  trial 24/40  W=0.0 h=59  none   1.1  weave   7.5  mpc   3.7  opt 0.00
+  trial 25/40  W=0.5 h=56  none   3.9  weave   1.6  mpc   1.8  opt 0.00
+  trial 26/40  W=1.5 h=52  none  15.3  weave   1.5  mpc   3.9  opt 0.00
+  trial 27/40  W=0.9 h=38  none   0.5  weave   9.2  mpc   3.9  opt 0.00
+  trial 28/40  W=0.1 h=45  none   2.9  weave   6.9  mpc   4.5  opt 0.00
+  trial 29/40  W=2.3 h=50  none   2.4  weave  10.7  mpc   0.4  opt 0.00
+  trial 30/40  W=3.0 h=54  none  21.9  weave   7.0  mpc   2.5  opt 0.00
+  trial 31/40  W=1.1 h=59  none   9.0  weave   0.5  mpc   0.5  opt 0.00
+  trial 32/40  W=0.8 h=56  none   1.7  weave   2.7  mpc   1.4  opt 0.00
+  trial 33/40  W=0.4 h=43  none   1.5  weave   0.3  mpc   1.0  opt 0.00
+  trial 34/40  W=2.6 h=32  none  18.8  weave   8.0  mpc   0.1  opt 0.00
+  trial 35/40  W=2.6 h=58  none  40.6  weave   7.2  mpc   0.6  opt 0.00
+  trial 36/40  W=1.8 h=54  none   0.8  weave   9.2  mpc   1.7  opt 0.00
+  trial 37/40  W=1.3 h=22  none  12.7  weave   4.9  mpc   2.4  opt 0.00
+  trial 38/40  W=1.3 h=20  none  11.5  weave   8.1  mpc   3.4  opt 0.00
+  trial 39/40  W=0.3 h=31  none   0.5  weave   1.4  mpc   1.1  opt 0.00
+  trial 40/40  W=3.0 h=55  none  19.9  weave   8.7  mpc   1.9  opt 0.00
+
+  STEADY WIND  (N=40, 466s)
+  no-estimate       median  12.30 m   mean  12.39 m   90th  23.08 m   within 5 m  35%
+  weave + EKF       median   4.80 m   mean   4.93 m   90th   9.35 m   within 5 m  55%
+  mpc + EKF         median   1.90 m   mean   2.31 m   90th   3.99 m   within 5 m  98%
+  optimal floor     median   0.00 m   mean   0.00 m   90th   0.00 m   within 5 m 100%
+
+  median optimality gap:  weave 4.80 m   mpc 1.90 m   above the known-wind floor (0.00 m)
+  trial  1/40  W=1.6 h=26 gust=0.56  weave   0.7  mpc   4.0
+  trial  2/40  W=1.0 h=53 gust=0.40  weave   1.5  mpc   1.7
+  trial  3/40  W=1.8 h=50 gust=0.59  weave   5.7  mpc   2.3
+  trial  4/40  W=1.1 h=32 gust=0.41  weave   2.6  mpc   0.5
+  trial  5/40  W=0.4 h=28 gust=0.26  weave   1.9  mpc   2.0
+  trial  6/40  W=2.4 h=39 gust=0.75  weave   4.1  mpc   5.9
+  trial  7/40  W=3.1 h=42 gust=0.92  weave  23.5  mpc  22.9
+  trial  8/40  W=0.5 h=41 gust=0.28  weave   2.9  mpc   0.8
+  trial  9/40  W=2.0 h=45 gust=0.65  weave   2.9  mpc   5.0
+  trial 10/40  W=0.1 h=38 gust=0.18  weave   1.9  mpc   3.7
+  trial 11/40  W=2.1 h=44 gust=0.66  weave   3.6  mpc   0.8
+  trial 12/40  W=2.7 h=40 gust=0.82  weave   9.7  mpc   3.8
+  trial 13/40  W=0.5 h=47 gust=0.27  weave   3.5  mpc   2.2
+  trial 14/40  W=0.6 h=28 gust=0.30  weave   9.7  mpc   3.7
+  trial 15/40  W=2.7 h=55 gust=0.83  weave   3.3  mpc   3.6
+  trial 16/40  W=0.9 h=46 gust=0.37  weave   0.5  mpc   1.9
+  trial 17/40  W=2.7 h=29 gust=0.82  weave   7.3  mpc   4.0
+  trial 18/40  W=2.6 h=26 gust=0.79  weave   8.4  mpc   1.2
+  trial 19/40  W=2.9 h=44 gust=0.87  weave  12.2  mpc  10.6
+  trial 20/40  W=2.2 h=53 gust=0.69  weave  11.0  mpc   2.4
+  trial 21/40  W=2.1 h=51 gust=0.68  weave   6.4  mpc   0.5
+  trial 22/40  W=2.7 h=53 gust=0.82  weave  17.0  mpc   4.3
+  trial 23/40  W=1.2 h=48 gust=0.45  weave   3.8  mpc   0.5
+  trial 24/40  W=1.3 h=30 gust=0.47  weave   3.5  mpc   0.5
+  trial 25/40  W=0.3 h=35 gust=0.23  weave   1.5  mpc   2.0
+  trial 26/40  W=2.1 h=55 gust=0.67  weave   4.7  mpc   3.1
+  trial 27/40  W=2.6 h=42 gust=0.80  weave  18.3  mpc   5.0
+  trial 28/40  W=3.2 h=30 gust=0.95  weave   6.7  mpc   1.8
+  trial 29/40  W=0.8 h=48 gust=0.36  weave   0.8  mpc   2.7
+  trial 30/40  W=1.2 h=47 gust=0.45  weave   3.4  mpc   0.8
+  trial 31/40  W=1.9 h=49 gust=0.62  weave   5.5  mpc   4.6
+  trial 32/40  W=1.4 h=24 gust=0.51  weave   5.8  mpc   2.8
+  trial 33/40  W=0.9 h=33 gust=0.38  weave   2.1  mpc   1.3
+  trial 34/40  W=3.1 h=52 gust=0.93  weave   0.6  mpc   4.5
+  trial 35/40  W=1.9 h=48 gust=0.63  weave   9.7  mpc   4.1
+  trial 36/40  W=0.2 h=29 gust=0.21  weave   1.1  mpc   2.2
+  trial 37/40  W=1.6 h=32 gust=0.55  weave   1.5  mpc   1.6
+  trial 38/40  W=1.7 h=59 gust=0.57  weave   0.9  mpc   3.4
+  trial 39/40  W=0.9 h=25 gust=0.39  weave   9.6  mpc   1.2
+  trial 40/40  W=0.6 h=29 gust=0.30  weave   0.8  mpc   2.3
+
+  SHEARED + GUSTING WIND  (N=40, 305s)
+  weave + EKF       median   3.54 m   mean   5.52 m   90th  11.12 m   within 5 m  60%
+  mpc + EKF         median   2.35 m   mean   3.31 m   90th   5.01 m   within 5 m  88%

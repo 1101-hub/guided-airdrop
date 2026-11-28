@@ -1,0 +1,15 @@
+  LAG-AWARE RADIUS  R + kappa v tau  (seed set 0, N=150, EKF; median / mean, m)
+
+  kappa   tau 0.5 s            tau 1.0 s           
+  0.00     2.17 /  2.43         6.53 /  6.15
+  0.25     0.81 /  1.30         3.00 /  3.22
+  0.50     0.40 /  0.78         1.02 /  1.88
+  0.75     0.36 /  0.76         1.00 /  1.77
+  1.00     0.44 /  0.91         0.92 /  1.97
+
+  lowest mean (both lags): kappa = 0.75   in use: 0.50
+  paired against kappa = 0.50 (per drop, both lags; + = candidate better):
+    kappa 0.00 mean gain -5.914 m, SE 0.410  -> within 2 SE: 0.50 kept
+    kappa 0.25 mean gain -1.860 m, SE 0.240  -> within 2 SE: 0.50 kept
+    kappa 0.75 mean gain +0.128 m, SE 0.186  -> within 2 SE: 0.50 kept
+    kappa 1.00 mean gain -0.219 m, SE 0.276  -> within 2 SE: 0.50 kept
