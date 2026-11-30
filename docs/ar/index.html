@@ -47,6 +47,12 @@
   .note{font-family:var(--mono);font-size:11px;letter-spacing:.05em;color:var(--ink3);
     margin:14px 0 0;line-height:1.6}
   .note a{color:var(--blue)}
+  /* the QR is for laptop visitors: AR needs a phone's camera, so offer the hand-off */
+  .qr{display:none;gap:14px;align-items:center;margin:0 0 16px;padding:12px;
+    border:2.5px solid var(--ink);border-radius:16px;background:#fff}
+  .qr img{width:132px;height:132px;flex:none;image-rendering:pixelated}
+  .qr p{margin:0;font-size:15px;line-height:1.45}
+  @media (hover:hover) and (pointer:fine){.qr{display:flex}}
 
   /* ----------------------------------------------------------------- HUD */
   #hud{position:fixed;left:0;right:0;bottom:0;z-index:20;padding:14px;
@@ -118,6 +124,8 @@
     <h1 id="sTitle">Watch it miss.</h1>
     <p class="lead" id="sLead"></p>
     <ul class="steps" id="sSteps"></ul>
+    <div class="qr"><img src="qr.svg" alt="QR code that opens this page on a phone">
+      <p><b>On a laptop?</b> Scan this with your phone. The drop lands on your floor through the phone's camera.</p></div>
     <button class="go" id="bGo">Start the camera</button>
     <p class="note">Nothing is recorded or uploaded — the video never leaves your phone.
       <br>Part of <a href="../">Trajectory Optimisation for a Steerable Airdrop in Unknown Wind</a>.</p>
@@ -127,7 +135,7 @@
 <script type="module">
 import * as THREE from './vendor/three.module.min.js';
 import { ARView, MODE } from './arview.js?v=2';
-import { buildScene } from './scene.js?v=3';
+import { buildScene } from './scene.js?v=4';
 
 const $ = id => document.getElementById(id);
 const which = (new URLSearchParams(location.search).get('s') === 'hit') ? 'hit' : 'miss';

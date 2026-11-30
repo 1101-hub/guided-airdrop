@@ -75,14 +75,17 @@ export const SCENES = {
 export function windVector() { return SETTINGS.wind; }
 
 /** Run one drop of the real canopy. `mode` is 'none' (steers with no idea of
-    the wind), 'merged' (my algorithm) or 'ekf' (the simple wind filter). */
+    the wind), 'merged' (my algorithm) or 'ekf' (the simple wind filter).
+    Each drop is deterministic, so it is flown once and remembered. */
+const flown = {};
 export function runDrop(mode) {
+  if (flown[mode]) return flown[mode];
   const brain = mode === 'merged' ? new MergedBrain()
     : mode === 'ekf' ? new EkfBrain() : new FixedBrain([0, 0]);
-  return fly6(brain, {
+  return (flown[mode] = fly6(brain, {
     target: TARGET, windTrue: windVector(), height0: SETTINGS.height,
     headingBiasDeg: SETTINGS.bias, seed: SETTINGS.seed,
-  });
+  }));
 }
 
 /* ------------------------------------------------- model frame -> room frame
@@ -134,22 +137,32 @@ export function roomPath(scene, modeOverride) {
 
 /* ------------------------------------------------------------------ river
    Defined in the model's frame, not the room's, so it lands in the same place
-   relative to the drop in both scenes. It is laid across the overshoot: the
-   uncontrolled package runs past the target and ends up in the water.
+   relative to the drop in both scenes. It is laid across the line of travel,
+   just past the target: the target stands on the near bank, my algorithm's
+   package lands on dry ground, and the uncontrolled package overshoots into
+   the water.
 
-   The water is scenery. Nothing about it is modelled — the model computes the
-   trajectory and stops at the ground.  */
-export function riverInRoom(scene, { width = 24, length = 70 } = {}) {
+   The near bank is placed from the two flights, BANK metres beyond whichever
+   of the target and the guided landing is further along the line of travel.
+   An earlier version centred a 24 m river on the overshoot; that put the
+   target and the guided landing in the water too.
+
+   The water is scenery. Nothing about it is modelled: the model computes the
+   trajectory and stops at the ground. */
+const BANK = 3.5;            // metres of dry ground between the target and the water
+export function riverInRoom(scene, { width = 20, length = 70 } = {}) {
   const toRoom = makeMapper(SCENES[scene]);
-  const land = runDrop('none').landing;
-  const along = APPROACH + Math.PI / 2;          // across the line of travel
+  const miss = runDrop('none').landing, hit = runDrop('merged').landing;
+  const ux = Math.cos(APPROACH), uy = Math.sin(APPROACH);       // along the line of travel
+  const vx = -uy, vy = ux;                                       // across it
+  const along = p => (p[0] - miss[0]) * ux + (p[1] - miss[1]) * uy;
+  const near = Math.max(along(TARGET), along(hit)) + BANK;       // < 0: short of the overshoot
+  if (near > -2) console.warn('river: the overshoot lands within 2 m of the bank');
+  const mid = near + width / 2;
+  const cx = miss[0] + ux * mid, cy = miss[1] + uy * mid;
   const corners = [];
-  for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-    const ax = Math.cos(along) * (length / 2) * u;
-    const ay = Math.sin(along) * (length / 2) * u;
-    const bx = Math.cos(APPROACH) * (width / 2) * v;
-    const by = Math.sin(APPROACH) * (width / 2) * v;
-    corners.push(toRoom(land[0] + ax + bx, land[1] + ay + by, 0));
-  }
-  return { corners, centre: toRoom(land[0], land[1], 0) };
+  for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]])
+    corners.push(toRoom(cx + vx * (length / 2) * u + ux * (width / 2) * v,
+                        cy + vy * (length / 2) * u + uy * (width / 2) * v, 0));
+  return { corners, centre: toRoom(cx, cy, 0) };
 }

@@ -33,7 +33,7 @@ const viewName = Q.get('view') || 'judge';
 
 try {
   const THREE = await import('./vendor/three.module.min.js');
-  const { buildScene } = await import('./scene.js?v=2');
+  const { buildScene } = await import('./scene.js?v=4');
 
   const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('gl'),
                                              antialias: true, alpha: true });

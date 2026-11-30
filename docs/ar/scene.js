@@ -19,7 +19,7 @@ import {
   targetRing, floorGrid, card, setCard, heightRuler, pathLine, dashedPathLine,
   billboards,
 } from './models.js?v=2';
-import { roomPath, riverInRoom, REAL_H, ROOM_H, SCALE } from './trajectory.js?v=3';
+import { roomPath, riverInRoom, REAL_H, ROOM_H, SCALE } from './trajectory.js?v=4';
 
 const SPEED = 1.0;                 // playback multiplier; the 8.1 s descent in real time
 const GHOST_DRAW = 2.0;            // seconds to trace the old route in
